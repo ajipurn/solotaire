@@ -1,0 +1,280 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { deal, hint, legal, movable, play, rank, red, suit, won, FOUNDATION, STOCK, WASTE } from '../src/game.js'
+import { finishPlan } from '../src/solve.js'
+import { session, apply, undo } from '../src/session.js'
+import { layout, pick, dropTarget } from '../src/layout.js'
+import { cardIndex } from '../src/card-metrics.js'
+import { atRest, inFlight, transitions } from '../src/motion.js'
+
+function checkCards(state) {
+  assert.deepEqual(state.piles.flat().sort((a, b) => a - b), Array.from({ length: 52 }, (_, i) => i))
+  for (let i = 0; i < 7; i++) {
+    const visible = state.piles[i].slice(state.hidden[i])
+    for (let j = 1; j < visible.length; j++) {
+      assert.equal(rank(visible[j - 1]), rank(visible[j]) + 1)
+      assert.notEqual(red(visible[j - 1]), red(visible[j]))
+    }
+  }
+  for (let i = 7; i < 11; i++) {
+    state.piles[i].forEach((card, index) => {
+      assert.equal(rank(card), index + 1)
+      assert.equal(suit(card), i - 7)
+    })
+  }
+}
+
+function expose(seed, draw) {
+  const game = session(seed, draw)
+  while (game.current.hidden.some(Boolean)) {
+    assert.ok(game.current.moves < 180)
+    assert.ok(apply(game, hint(game.current)))
+    checkCards(game.current)
+  }
+  return game
+}
+
+test('seeded deal has seven columns, seven exposed cards and 24 in stock', () => {
+  const g = deal(185843)
+  checkCards(g)
+  assert.deepEqual(g.piles.slice(0, 7).map(c => c.length), [1, 2, 3, 4, 5, 6, 7])
+  assert.equal(g.piles[STOCK].length, 24)
+  assert.deepEqual(g, deal(g.seed))
+  assert.notDeepEqual(g, deal(123))
+  assert.equal(movable(g, 6, 3), false)
+  assert.equal(movable(g, 6, 6), true)
+  assert.equal(finishPlan(g), null)
+})
+
+test('only the correct suit and next rank can go to a foundation', () => {
+  const state = deal(185843)
+  assert.equal(play(state, { from: 0, index: 0, to: FOUNDATION }), null)
+  assert.equal(play(state, { from: 1, index: 1, to: FOUNDATION }), null)
+  const next = play(state, { from: 0, index: 0, to: FOUNDATION + 1 })
+  assert.equal(next.score, 10)
+  assert.equal(next.piles[0].length, 0)
+  assert.equal(state.piles[0].length, 1)
+  assert.ok(legal(next, { from: 4, index: 4, to: 0 }))
+  assert.ok(!legal(next, { from: 1, index: 1, to: 0 }))
+  checkCards(next)
+})
+
+test('moving an alternating run flips only the newly exposed card and undo restores it', () => {
+  const game = session(185843, 1)
+  assert.equal(apply(game, { from: 6, index: 6, to: 3 }), false)
+  assert.equal(apply(game, { from: 5, index: 5, to: 2 }), true)
+  assert.equal(game.current.hidden[5], 4)
+  assert.equal(game.current.score, 5)
+  assert.equal(apply(game, { from: 1, index: 1, to: 4 }), true)
+  const previous = game.current
+  assert.ok(apply(game, { from: 0, index: 0, to: 8 }))
+  assert.ok(apply(game, { from: 4, index: 4, to: 0 }))
+  assert.equal(game.current.piles[0].length, 2)
+  assert.equal(game.current.hidden[4], 3)
+  checkCards(game.current)
+  assert.ok(undo(game))
+  assert.ok(undo(game))
+  assert.deepEqual(game.current, previous)
+})
+
+for (const draw of [1, 3]) {
+  test('draw ' + draw + ' and recycle preserve order, including a partial last draw', () => {
+    const g = deal(9, draw)
+    const original = g.piles[STOCK].slice(0, -1)
+    g.piles[STOCK] = original
+    let state = g
+    while (state.piles[STOCK].length) state = play(state, { from: STOCK })
+    assert.deepEqual(state.piles[WASTE], original.slice().reverse())
+    assert.equal(movable(state, WASTE, 20), false)
+    assert.deepEqual(play(state, { from: STOCK }).piles, g.piles)
+  })
+
+  test('automatic finish in draw ' + draw + ' uses legal moves, including waste and remaining stock', () => {
+    const game = expose(draw === 1 ? 185843 : 32, draw)
+    const lastManual = game.history.at(-1)
+    const state = game.current
+    assert.ok(state.piles[WASTE].length)
+    const plan = finishPlan(state)
+    assert.ok(plan.length > 0)
+    game.autoStart = state.moves
+    for (const action of plan) {
+      assert.ok(apply(game, action))
+      checkCards(game.current)
+    }
+    assert.ok(won(game.current))
+    assert.equal(finishPlan(game.current), null)
+    assert.ok(undo(game))
+    assert.deepEqual(game.current, lastManual)
+    assert.equal(game.current.moves, game.actions.length)
+  })
+}
+
+test('an inaccessible draw-three position never starts a partial automatic finish', () => {
+  const g = deal(14, 3)
+  g.hidden.fill(0)
+  g.piles = Array.from({ length: 13 }, () => [])
+  g.piles[STOCK] = Array.from({ length: 52 }, (_, i) => 51 - i)
+  // Make the only reachable cards non-aces and non-kings.
+  g.piles[STOCK].sort((a, b) => rank(a) - rank(b))
+  for (let i = 0; i < 52; i++) {
+    if ((i === 0 || i % 3 === 1) && [1, 13].includes(rank(g.piles[STOCK][i]))) {
+      const j = i < 4 ? 11 + i * 3 : 17 + (51 - i) * 3
+      const pack = g.piles[STOCK]
+      ;[pack[i], pack[j]] = [pack[j], pack[i]]
+    }
+  }
+  const before = structuredClone(g)
+  assert.equal(finishPlan(g), null)
+  assert.deepEqual(g, before)
+})
+
+test('portrait, landscape and desktop picking match the drawn cards and targets', () => {
+  const g = deal(185843)
+  for (const [w, h] of [[390, 576], [844, 288], [1440, 675], [320, 345]]) {
+    const board = layout(g, w, h)
+    for (const card of board.cards) {
+      if (!card.visible) continue
+      assert.ok(card.x - board.size / 2 >= 0 && card.x + board.size / 2 <= w)
+      assert.ok(card.y - board.size * .7 >= 0 && card.y + board.size * .7 <= h)
+      if (!card.down) assert.equal(pick(board, card).id, card.id)
+    }
+    const goal = board.slots[8]
+    assert.equal(dropTarget(board, 0, goal, goal), 8)
+  }
+})
+
+test('rapid draws keep the last on-screen pose when a flight is reversed', () => {
+  const state = deal(12)
+  const before = layout(state, 390, 568)
+  const after = layout(play(state, { from: STOCK }), 390, 568)
+  const id = state.piles[STOCK].at(-1)
+  const poses = before.cards.map(atRest)
+  const flights = transitions(before, after, poses, [], null, 'move', 0)
+  poses[id] = inFlight(after.cards[id], flights[id], 85, after.size)
+  const reverse = transitions(after, before, poses, flights, null, 'undo', 85)
+  const next = inFlight(before.cards[id], reverse[id], 85, after.size)
+  for (const key of ['x', 'y', 'turn', 'tilt', 'lift']) assert.equal(next[key], poses[id][key])
+})
+
+test('small screens keep card backs close and leave enough room to tap visible ranks', () => {
+  for (const [width, height] of [[320, 358], [390, 574], [412, 629]]) {
+    const state = deal(185843)
+    const board = layout(state, width, height)
+    const [back, queen] = state.piles[1].map(id => board.cards[id])
+    assert.ok(queen.y - back.y <= board.size * .3)
+    const next = play(state, { from: 1, index: 1, to: 4 })
+    const { cards, size } = layout(next, width, height)
+    const [king, moved] = next.piles[4].slice(-2).map(id => cards[id])
+    assert.ok(moved.y - king.y >= size * .4)
+  }
+})
+
+test('each column fits its own stack and keeps its visible ranks selectable', () => {
+  const state = deal(185843)
+  state.piles = [
+    [51, 11, 23, 35, 47, 7, 19, 31, 43, 3, 15, 27, 13],
+    [38, 50, 10, 22, 34, 20, 32, 18, 30], [], [12], [], [0, 5, 48], [1, 14, 6, 44, 4, 42, 2],
+    [], [], [], [], [], [],
+  ]
+  state.hidden = [0, 0, 0, 0, 0, 2, 2]
+  const remaining = new Set(state.piles.flat())
+  state.piles[STOCK] = Array.from({ length: 52 }, (_, id) => id).filter(id => !remaining.has(id))
+  checkCards(state)
+  for (const [width, height] of [[1440, 673], [1024, 574], [390, 574], [320, 358], [844, 288]]) {
+    const board = layout(state, width, height)
+    const { size, slots, cards } = board
+    const normal = slots[3].face.step
+    assert.equal(slots[6].face.step, normal)
+    assert.equal(slots[1].face.step, normal)
+    if (width > height) {
+      assert.ok(slots[0].face.step < normal)
+    } else if (width === 390) {
+      // Tall phones have room for all three columns without tightening.
+      assert.equal(slots[0].face.step, normal)
+    }
+    for (const card of cards.filter(c => !c.down)) {
+      const step = size * slots[card.pile].face.step
+      const next = state.piles[card.pile][card.index + 1]
+      if (next !== undefined) assert.ok(Math.abs(cards[next].y - card.y - step) < .001)
+      assert.equal(pick(board, { x: card.x, y: card.y - .7 * size + step / 2 }).id, card.id)
+      assert.ok(card.y + .7 * size <= height)
+    }
+  }
+})
+
+test('even the tightest stack leaves room for the full rank and suit above the next card', () => {
+  for (const [w, h] of [[1440, 711], [1024, 607], [390, 574], [320, 358], [844, 288], [568, 218]]) {
+    const state = deal(42)
+    const start = layout(state, w, h)
+    const { small } = start.slots[6].face
+    const index = cardIndex(small)
+    const inkBottom = (index.y + Math.max(index.height, index.size) / 2) / 100
+    for (let count = 2; count <= 13; count++) {
+      state.piles[6].push(state.piles[STOCK].pop())
+      const { slots, cards, size } = layout(state, w, h)
+      assert.equal(slots[6].face.small, small)
+      assert.equal(size, start.size)
+      const run = state.piles[6].slice(6).map(id => cards[id])
+      for (let i = 1; i < run.length; i++) {
+        assert.ok(run[i].y - run[i - 1].y >= (inkBottom + .019) * size)
+      }
+      assert.ok(run.at(-1).y + .7 * size <= h - .15 * size)
+    }
+  }
+})
+
+test('full runs above hidden cards and three-card draws fit on the board', () => {
+  const state = deal(185843, 3)
+  const ids = Array.from({ length: 52 }, (_, i) => i)
+  state.piles = Array.from({ length: 13 }, () => [])
+  state.hidden = [0, 0, 0, 0, 0, 0, 6]
+  state.piles[6] = ids.splice(0, 19)
+  state.piles[WASTE] = ids.splice(0, 3)
+  state.piles[STOCK] = ids
+  for (const [w, h] of [[1366, 576], [844, 288], [320, 358], [390, 574]]) {
+    const { cards, slots, size } = layout(state, w, h)
+    const last = cards[state.piles[6].at(-1)]
+    assert.ok(last.y + .7 * size < h)
+    assert.ok(slots[STOCK].y - .7 * size > 0)
+    // The next card must leave the whole corner index visible.
+    const edge = size * (slots[WASTE].face.small ? .26 : .20)
+    const [first, second, third] = state.piles[WASTE].map(id => cards[id])
+    assert.ok(second.x - first.x > edge)
+    assert.ok(third.x - second.x > edge)
+    assert.ok(cards[state.piles[WASTE].at(-1)].x + size < slots[FOUNDATION].x)
+  }
+})
+
+test('growing a full run leaves all six other columns and their animations untouched', () => {
+  const initial = deal(42)
+  // Give every neighbor exposed edges so a shared change in spacing is observable.
+  for (let col = 0; col < 6; col++) initial.piles[col].push(...initial.piles[STOCK].splice(-2))
+  for (const [w, h] of [[1440, 673], [1280, 598], [820, 928], [390, 574], [844, 288], [320, 358]]) {
+    const before = layout(initial, w, h)
+    const anchors = board => board.slots.map(({ x, y }) => [x, y])
+    const state = structuredClone(initial)
+    for (let i = 0; i < 12; i++) {
+      state.piles[6].push(state.piles[STOCK].pop())
+      const board = layout(state, w, h)
+      assert.equal(board.size, before.size)
+      assert.deepEqual(anchors(board), anchors(before))
+      const motion = transitions(before, board, before.cards.map(atRest), [], null, 'move', 0)
+      for (let col = 0; col < 6; col++) {
+        assert.deepEqual(board.slots[col], before.slots[col])
+        for (const id of initial.piles[col]) {
+          assert.deepEqual(board.cards[id], before.cards[id])
+          assert.equal(motion[id], undefined)
+        }
+      }
+      const stack = state.piles[6].map(id => board.cards[id])
+      const last = stack.at(-1)
+      assert.ok(last.y + board.size * .7 <= h)
+      for (let j = state.hidden[6]; j < stack.length - 1; j++) {
+        const current = stack[j]
+        const next = stack[j + 1]
+        const centerY = (current.y + next.y) / 2 - board.size * .7
+        assert.equal(pick(board, { x: current.x, y: centerY }).id, current.id)
+      }
+    }
+  }
+})

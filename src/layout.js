@@ -1,0 +1,99 @@
+import { FOUNDATION, STOCK, WASTE } from './game.js'
+import { minimumStep } from './card-metrics.js'
+
+const minBackStep = .06
+
+// Only the viewport determines the size of the deck and the anchors of all
+// thirteen piles. Dealing, dragging and building runs cannot move the slots.
+function tableGeometry(width, height) {
+  const narrow = width < 700 && height > width * .78
+  const portrait = height > width * .84
+  const short = height < 340 && !narrow
+  const gap = narrow ? .09 : portrait ? .13 : .23
+  const margin = narrow ? 8 : Math.min(48, width * (portrait ? .03 : .04))
+  const available = Math.min((width - 2 * margin) / (7 + 6 * gap), 182)
+  const gapY = short ? .18 : narrow ? .46 : portrait ? .36 : .25
+  const top = short ? .12 : .18
+  const bottom = short ? .16 : .25
+  // Budget for two full cards, six backs and all twelve exposed edges of
+  // a K-to-A run before play starts. No move can rescale the board.
+  const fixed = top + 2.8 + gapY + bottom + 6 * minBackStep
+  const fit = small => Math.min(available, height / (fixed + 12 * minimumStep(small)))
+  const regularSize = fit(false)
+  const small = regularSize < 73
+  const size = small ? fit(true) : regularSize
+  const stride = (1 + gap) * size
+  const left = (width - 6 * stride) / 2
+  const backStep = short ? .18 : narrow ? .28 : .215
+  const free = Math.max(0, height - (fixed + 12 * minimumStep(small)) * size)
+  const inset = top * size + Math.min(free * .4, (portrait ? 1.55 : .35) * size)
+  const upperY = inset + .7 * size
+  const lowerY = upperY + (1.4 + gapY) * size
+  const room = (height - lowerY) / size - .7 - bottom
+  return { size, stride, left, upperY, lowerY, backStep, room, narrow, small }
+}
+
+export function layout(state, width, height) {
+  const { size, stride, left, upperY, lowerY, backStep, room, narrow, small } = tableGeometry(width, height)
+  const normalStep = small ? (narrow ? .42 : .37) : .30
+  const fanStep = small ? .34 : .26
+  const slots = []
+  const cards = []
+  const slotsX = [0, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 0, 1]
+  for (const [pile, ids] of state.piles.entries()) {
+    const tableau = pile < FOUNDATION
+    const x = left + slotsX[pile] * stride
+    const y = tableau ? lowerY : upperY
+    const down = state.hidden[pile] || 0
+    // Fit each column independently, tightening its backs before its exposed cards.
+    const gaps = tableau ? Math.max(0, ids.length - down - 1) : 0
+    const step = gaps ? Math.min(normalStep, (room - down * minBackStep) / gaps) : normalStep
+    const covered = down ? Math.min(backStep, (room - gaps * step) / down) : 0
+    slots.push({ x, y, pile, top: ids.at(-1), face: { small, step } })
+    for (const [index, id] of ids.entries()) {
+      const depth = ids.length - index - 1
+      const stock = pile === STOCK
+      const waste = pile === WASTE
+      const fan = waste && state.draw === 3 ? Math.max(0, Math.min(ids.length, 3) - 1 - depth) : 0
+      const offset = tableau
+        ? Math.min(index, down) * covered + Math.max(0, index - down) * step
+        : stock ? Math.min(3, depth) * .019 : 0
+      cards[id] = {
+        id, pile, index, down: stock || index < down,
+        above: tableau && index >= down ? ids[index + 1] : undefined,
+        x: x + fan * size * fanStep,
+        y: y + offset * size,
+        order: (tableau ? 70 : 0) + index,
+        visible: tableau || depth < (stock ? 4 : waste ? 3 : 2),
+      }
+    }
+  }
+  return { size, slots, cards }
+}
+
+export function pick(board, point) {
+  const contains = item => Math.abs(item.x - point.x) <= board.size * .51 &&
+    Math.abs(item.y - point.y) <= board.size * .71
+  let hit
+  for (const card of board.cards) {
+    if (card.visible && contains(card) && (!hit || card.index > hit.index)) hit = card
+  }
+  return hit ?? board.slots.find(contains)
+}
+
+export function dropTarget(board, from, point, center) {
+  const hit = pick(board, point)
+  if (hit && hit.pile !== from && hit.pile < STOCK) return hit.pile
+  let closest = .82
+  let chosen = -1
+  for (const slot of board.slots.slice(0, STOCK)) {
+    if (slot.pile === from) continue
+    const end = board.cards[slot.top] ?? slot
+    const distance = Math.hypot((center.x - end.x) / board.size, (center.y - end.y) / (1.4 * board.size))
+    if (distance < closest) {
+      closest = distance
+      chosen = slot.pile
+    }
+  }
+  return chosen
+}

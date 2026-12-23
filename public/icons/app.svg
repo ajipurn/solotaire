@@ -1,0 +1,18 @@
+<svg viewBox="0 0 512 512" width="512" height="512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="felt" cx=".44" cy=".32" r=".78">
+      <stop stop-color="#208465"/><stop offset="1" stop-color="#04332d"/>
+    </radialGradient>
+    <linearGradient id="foil" x1="0" y1="0" x2=".37" y2="1">
+      <stop stop-color="#fff6cc"/><stop offset=".56" stop-color="#ffe097"/><stop offset="1" stop-color="#e6ae51"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#felt)"/>
+  <g fill="none" stroke="#ffdc8d" opacity=".36">
+    <circle cx="256" cy="256" r="223" stroke-width="2"/><circle cx="256" cy="256" r="213" stroke-dasharray="2 8" stroke-width="3"/>
+  </g>
+  <g transform="translate(56 56) scale(8.33333)">
+    <path fill="url(#foil)" fill-rule="evenodd" d="M24 2C20 9 3 17 3 28a10.4 10.4 0 0 0 18.9 6.1C21 39 19 42 15 45h18c-4-3-6-6-6.9-10.9A10.4 10.4 0 0 0 45 28C45 17 28 9 24 2Zm0 12c-.9 7-2.5 9-8.5 10 6 1 7.6 3 8.5 10 .9-7 2.5-9 8.5-10-6-1-7.6-3-8.5-10Z"/>
+    <path fill="#ffe298" d="M37 5q.6 5 5 6-4.4 1-5 6-.6-5-5-6 4.4-1 5-6Z"/>
+  </g>
+</svg>

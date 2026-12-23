@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#073e35" />
+    <meta name="description" content="Main Solitaire Klondike dengan satu atau tiga kartu, simpan otomatis, dan mode offline." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Solitaire" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/solitaire-180.png" />
+    <link rel="icon" href="/spade.svg" type="image/svg+xml" />
+    <title>Solitaire · Klondike</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="felt" aria-hidden="true"></div>
+    <header>
+      <h1><img src="/spade.svg" alt="" width="42" height="42">Solitaire</h1>
+      <section class="stats" aria-label="Statistik permainan">
+        <div><i data-icon="trophy"></i><span>Skor</span><strong id="score">0</strong></div>
+        <div><i data-icon="moves"></i><span>Langkah</span><strong id="moves">0</strong></div>
+        <div><i data-icon="clock"></i><span>Waktu</span><strong id="time">00:00</strong></div>
+      </section>
+      <nav aria-label="Menu">
+        <button class="circle" id="audio" aria-label="Matikan suara" title="Matikan suara"><i data-icon="audio"></i></button>
+        <button class="circle" id="help" aria-label="Cara bermain" title="Cara bermain"><i data-icon="help"></i></button>
+        <button class="circle" id="settings" aria-label="Pengaturan" title="Pengaturan"><i data-icon="gear"></i></button>
+      </nav>
+    </header>
+    <main>
+      <canvas id="table" role="application" tabindex="0" aria-label="Solitaire Klondike. Gunakan tombol panah untuk memilih kartu, Enter untuk memindahkan, Spasi untuk mengambil kartu."></canvas>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <div id="reading" class="sr-only" aria-live="polite"></div>
+    </main>
+    <footer>
+      <button id="undo" title="Urungkan (Ctrl / ⌘ Z)" disabled><i data-icon="undo"></i>Urungkan</button>
+      <button id="hint" title="Petunjuk (H)"><i data-icon="hint"></i>Petunjuk</button>
+      <button class="gold" id="new"><i data-icon="new"></i>Game Baru</button>
+      <button class="gold" id="finish" hidden><i data-icon="sparkles"></i>Lewati animasi</button>
+    </footer>
+    <dialog id="modal" aria-labelledby="modal-title">
+      <button class="circle close" id="close" aria-label="Tutup"><i data-icon="close"></i></button>
+      <h2 id="modal-title"></h2>
+      <section id="new-game" hidden>
+        <p>Pilih jumlah kartu yang dibuka setiap kali mengambil dari tumpukan.</p>
+        <div class="options">
+          <button data-draw="1">1 kartu</button><button data-draw="3">3 kartu</button>
+        </div>
+        <button id="shuffle" class="gold"><i data-icon="new"></i>Acak dan main</button>
+        <button id="restart"><i data-icon="restart"></i>Ulangi susunan ini</button>
+      </section>
+      <section id="preferences" hidden>
+        <label>Efek suara<input type="checkbox" id="sound" role="switch"></label>
+        <label>Animasi kartu<input type="checkbox" id="animation" role="switch"></label>
+        <fieldset>
+          <legend>Warna belakang kartu</legend>
+          <div class="options">
+            <button data-theme="blue" aria-label="Biru"></button>
+            <button data-theme="wine" aria-label="Merah anggur"></button>
+            <button data-theme="violet" aria-label="Ungu"></button>
+          </div>
+        </fieldset>
+        <div id="app-options" hidden>
+          <p id="offline-status" role="status">Menyiapkan mode offline…</p>
+          <button id="install" hidden>Pasang Solitaire</button>
+          <p id="install-guide" hidden>Di iPhone atau iPad, buka menu Bagikan lalu pilih Tambah ke Layar Utama. Di perangkat lain, cari opsi pemasangan aplikasi di menu browser.</p>
+          <button id="update" class="gold" hidden>Perbarui dan muat ulang</button>
+        </div>
+      </section>
+      <section id="rules" hidden>
+        <h3>Tujuan</h3>
+        <p>Isi empat tempat di kanan atas sesuai lambang, dari As hingga Raja (A–K).</p>
+        <h3>Menyusun kartu</h3>
+        <p>Di tujuh kolom bawah, susun kartu dari besar ke kecil dengan warna berselang-seling. Contohnya, taruh 6 merah di atas 7 hitam. Hanya Raja yang bisa mengisi kolom kosong.</p>
+        <h3>Memindahkan kartu</h3>
+        <p>Klik kartu untuk memindahkannya otomatis, atau seret kartu dan deret di bawahnya ke tempat pilihanmu. Klik tumpukan kiri atas untuk membuka kartu atau mendaur ulang tumpukan.</p>
+        <p class="shortcuts"><kbd>Spasi</kbd> Ambil kartu &nbsp; <kbd>H</kbd> Petunjuk &nbsp; <kbd>Z</kbd> Urungkan</p>
+        <p>Setelah semua kartu di tujuh kolom terbuka, game akan menyelesaikan susunan secara otomatis jika ada urutan langkah yang tersedia.</p>
+      </section>
+      <section id="victory" hidden>
+        <i data-icon="trophy"></i>
+        <p>Semua kartu berhasil disusun.</p>
+        <strong id="result"></strong>
+        <button class="gold" id="again"><i data-icon="new"></i>Main lagi</button>
+      </section>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
