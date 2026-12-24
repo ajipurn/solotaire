@@ -1,18 +1,17 @@
 import { rank, suit } from './game.js'
 import { cardIndex } from './card-metrics.js'
-import deckUrl from './assets/faces.webp'
+import { pipSpots, rankPaths, suitPaths } from './pips.js'
+import courtsUrl from './assets/courts.webp'
 
-// The public-domain deck is packed by suit, with thirteen 300 × 420 cells per row.
-const deck = new Image()
-deck.src = deckUrl
-export const deckReady = deck.decode()
+// Jack, Queen and King of each suit, packed by suit without their pips.
+const court = { width: 240, height: 386, pipX: .163, pipY: .107 }
+const courts = new Image()
+courts.src = courtsUrl
+export const deckReady = courts.decode()
 
-const paths = [
-  'M0 -49 C-11 -31 -47 -14 -47 11 C-47 37 -19 40 -6 22 Q-7 37 -20 47 L20 47 Q7 37 6 22 C19 40 47 37 47 11 C47 -14 11 -31 0 -49 Z',
-  'M0 46 C-10 31 -49 6 -49 -19 C-49 -48 -15 -54 0 -31 C15 -54 49 -48 49 -19 C49 6 10 31 0 46 Z',
-  'M-13 -5 A24 24 0 1 1 13 -5 A23 23 0 1 1 6 22 Q7 37 20 47 H-20 Q-7 37 -6 22 A23 23 0 1 1 -13 -5 Z',
-  'M0 -50 Q17 -22 41 0 Q17 22 0 50 Q-17 22 -41 0 Q-17 -22 0 -50 Z'
-].map(p => new Path2D(p))
+const suits = suitPaths.map(d => new Path2D(d))
+const ranks = rankPaths.map(d => new Path2D(d))
+const inks = ['#17181c', '#cf1b2b', '#17181c', '#cf1b2b']
 
 function surface(width, height, scale) {
   const canvas = document.createElement('canvas')
@@ -72,7 +71,7 @@ function pip(c, type, x, y, size, color, inverted = false) {
   if (inverted) c.rotate(Math.PI)
   c.scale(size / 100, size / 100)
   c.fillStyle = color
-  c.fill(paths[type])
+  c.fill(suits[type])
   c.restore()
 }
 
@@ -160,30 +159,44 @@ export function cardBack(theme) {
   return c.canvas
 }
 
-// Keep a pixel of white between the sampled corner and the illustration.
 function indices(c, card, small, stacked = false) {
-  const left = (rank(card) - 1) * 300 + 11
-  const top = suit(card) * 420
-  const index = cardIndex(small)
-  const { x, y, width, height, size } = index
-  const suitX = stacked ? x + width * 1.22 : x
-  const suitY = stacked ? y : index.suitY
-  c.drawImage(deck, left, top + 11, 30, 44, x - width / 2, y - height / 2, width, height)
-  c.drawImage(deck, left, top + 59, 30, 32, suitX - size / 2, suitY - size / 2, size, size)
+  const { x, y, width, height, suitY, size } = cardIndex(small)
+  const ink = inks[suit(card)]
+  c.save()
+  c.translate(x, y)
+  c.scale(height / 100, height / 100)
+  c.fillStyle = ink
+  c.fill(ranks[rank(card) - 1], 'evenodd')
+  c.restore()
+  pip(c, suit(card), stacked ? x + width * 1.22 : x, stacked ? y : suitY, size, ink)
+}
+
+function courtFigure(c, card, { court: width, pip: size }, small) {
+  const height = width * court.height / court.width
+  const left = 50 - width / 2
+  const top = 70 - height / 2
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(courts, (rank(card) - 11) * court.width, suit(card) * court.height, court.width, court.height,
+    left, top, width, height)
+  // On a small card the corner index already sits right beside these pips.
+  if (small) return
+  const x = left + court.pipX * width
+  const y = top + court.pipY * height
+  pip(c, suit(card), x, y, size, inks[suit(card)])
+  pip(c, suit(card), 100 - x, 140 - y, size, inks[suit(card)], true)
 }
 
 export function cardFace(card, small) {
   const c = surface(100, 140, small ? 2 : 3)
   box(c, .35, .35, 99.3, 139.3, 6.3, '#fff', '#e3e1d9', .7)
-  // Reserve two clear margins for large, mirrored rank-over-suit indices.
-  c.imageSmoothingQuality = 'high'
-  const inset = small ? 26 : 21
-  const height = small ? 106 : 122
-  if (rank(card) === 1 && suit(card) !== 0) {
-    c.drawImage(deck, 90, suit(card) * 420 + 150, 120, 120, 23, 43, 54, 54)
-  } else {
-    c.drawImage(deck, (rank(card) - 1) * 300 + 42, suit(card) * 420, 216, 420,
-      inset, (140 - height) / 2, 100 - 2 * inset, height)
+  const metrics = cardIndex(small)
+  const value = rank(card)
+  if (value > 10) courtFigure(c, card, metrics, small)
+  else {
+    for (const [column, row] of pipSpots[value - 1]) {
+      pip(c, suit(card), 50 + column * metrics.column, 70 + row * metrics.row,
+        value === 1 ? metrics.ace : metrics.pip, inks[suit(card)], row > 0)
+    }
   }
   for (let i = 0; i < 2; i++) {
     indices(c, card, small)

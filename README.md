@@ -44,4 +44,6 @@ Pada keyboard, gunakan tombol panah untuk memilih kartu, Enter untuk memindahkan
 
 ## Ilustrasi kartu
 
-Ilustrasi muka kartu berasal dari [Public Domain and CC0 Playing Cards](https://github.com/AustinGabriel/Public-Domain-and-CC0-Playing-Cards) karya Austin Gabriel dan kontributor sumber aslinya, dengan [lisensi CC0](src/assets/CC0.txt). File `src/assets/faces.webp` menyimpan 52 muka kartu dalam empat baris, masing-masing berurutan dari As hingga Raja. Game menggambar angka dan lambang sudut secara terpisah agar terbaca pada layar kecil.
+Angka dan gambar Jack, Queen, serta King berasal dari [Public Domain and CC0 Playing Cards](https://github.com/AustinGabriel/Public-Domain-and-CC0-Playing-Cards) karya Austin Gabriel dan kontributor sumber aslinya, dengan [lisensi CC0](src/assets/CC0.txt). File `src/assets/courts.webp` menyimpan 12 gambar tersebut dalam empat baris: sekop, hati, keriting, dan wajik.
+
+Bentuk keempat simbol ada di `src/pips.js`. Ukurannya diatur berdasarkan luas bidang, bukan tinggi, agar terlihat sama besar. `npm test` memeriksa proporsinya.

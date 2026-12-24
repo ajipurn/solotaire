@@ -5,6 +5,7 @@ import { finishPlan } from '../src/solve.js'
 import { session, apply, undo } from '../src/session.js'
 import { layout, pick, dropTarget } from '../src/layout.js'
 import { cardIndex } from '../src/card-metrics.js'
+import { pipSpots, rankPaths, suitPaths } from '../src/pips.js'
 import { atRest, inFlight, transitions } from '../src/motion.js'
 
 function checkCards(state) {
@@ -274,6 +275,64 @@ test('growing a full run leaves all six other columns and their animations untou
         const next = stack[j + 1]
         const centerY = (current.y + next.y) / 2 - board.size * .7
         assert.equal(pick(board, { x: current.x, y: centerY }).id, current.id)
+      }
+    }
+  }
+})
+
+// Trace a path made of absolute M, L, C and Z commands into a polygon.
+function outline(d) {
+  const points = []
+  let last
+  for (const [, command, args] of d.matchAll(/([A-Z])([^A-Z]*)/g)) {
+    assert.match(command, /[MLCZ]/)
+    const n = (args.match(/-?\d*\.?\d+/g) ?? []).map(Number)
+    if (command !== 'C') {
+      if (n.length) points.push(last = n)
+      continue
+    }
+    for (let i = 0; i < n.length; i += 6) {
+      const start = last
+      const at = (t, axis) => (1 - t) ** 3 * start[axis] + 3 * (1 - t) ** 2 * t * n[i + axis] +
+        3 * (1 - t) * t * t * n[i + 2 + axis] + t ** 3 * n[i + 4 + axis]
+      for (let step = 1; step <= 16; step++) points.push(last = [at(step / 16, 0), at(step / 16, 1)])
+    }
+  }
+  return points
+}
+
+function extent(points, axis) {
+  const values = points.map(p => p[axis])
+  return { size: Math.max(...values) - Math.min(...values), middle: (Math.max(...values) + Math.min(...values)) / 2 }
+}
+
+test('the four suits look equally large and sit centered', () => {
+  const shapes = suitPaths.map(outline)
+  const ink = shapes.map(points => Math.abs(points.reduce((sum, [x, y], i) => {
+    const [nextX, nextY] = points[(i + 1) % points.length]
+    return sum + x * nextY - nextX * y
+  }, 0)) / 2)
+  const widths = shapes.map(points => extent(points, 0).size)
+  assert.ok(Math.min(...ink) / Math.max(...ink) > .85, 'ink ' + ink.map(Math.round))
+  assert.ok(Math.min(...widths) / Math.max(...widths) > .93, 'widths ' + widths.map(Math.round))
+  for (const points of shapes) {
+    assert.ok(Math.abs(extent(points, 0).middle) < .5)
+    assert.ok(Math.abs(extent(points, 1).middle) < 1.5)
+  }
+})
+
+test('ranks share one height and number cards carry the right count of pips', () => {
+  assert.equal(rankPaths.length, 13)
+  pipSpots.forEach((spots, i) => assert.equal(new Set(spots.map(String)).size, i + 1))
+  for (const small of [false, true]) {
+    const { pip, column, row, x, size } = cardIndex(small)
+    // The corner index and the outer pips never touch.
+    assert.ok(50 - column - pip * .455 > x + size * .455 + 2)
+    for (const spots of pipSpots) {
+      for (const [i, a] of spots.entries()) {
+        for (const b of spots.slice(i + 1)) {
+          assert.ok(Math.hypot((a[0] - b[0]) * column, (a[1] - b[1]) * row) > pip)
+        }
       }
     }
   }
