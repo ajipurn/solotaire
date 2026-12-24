@@ -110,6 +110,31 @@ for (const draw of [1, 3]) {
   })
 }
 
+const card = name => ['S', 'H', 'C', 'D'].indexOf(name.at(-1)) * 13 +
+  ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'].indexOf(name.slice(0, -1))
+
+function position(draw, columns, stock, waste = []) {
+  const piles = Array.from({ length: 13 }, (_, i) => (columns[i] ?? []).map(card))
+  piles[STOCK] = stock.map(card)
+  piles[WASTE] = waste.map(card)
+  return { ...deal(1, draw), piles, hidden: Array(7).fill(0) }
+}
+
+test('a hint only suggests drawing while a card in the stock can help', () => {
+  const columns = [['5S'], ['5C'], ['9S'], ['9C'], ['KS'], ['KC'], ['2S']]
+  const drawAgain = { from: STOCK }
+  assert.deepEqual(hint(position(1, columns, ['7S', '4H', '7C'])), drawAgain)
+  assert.deepEqual(hint(position(1, columns, [], ['4H', '7S'])), drawAgain, 'the card returns after recycling')
+  assert.equal(hint(position(3, columns, ['7S', '4H', '7C'])), null, 'three-card draws never reach it')
+  assert.equal(hint(position(1, columns, ['7S', '7C'], ['JS'])), null)
+  assert.equal(hint(position(1, columns, [])), null)
+})
+
+test('a hint moves part of a run when that frees a card for its foundation', () => {
+  const g = position(1, [['5S', '4H'], ['5C'], [], [], [], [], [], ['AS', '2S', '3S', '4S']], [])
+  assert.deepEqual(hint(g), { from: 0, index: 1, to: 1 })
+})
+
 test('an inaccessible draw-three position never starts a partial automatic finish', () => {
   const g = deal(14, 3)
   g.hidden.fill(0)

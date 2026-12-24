@@ -23,12 +23,12 @@ let winTimeout
 
 initIcons()
 felt()
-await Promise.all([
-  deckReady,
+await Promise.allSettled([
   document.fonts.load('400 24px "DM Serif Display"'),
   document.fonts.load('700 24px "DM Sans Variable"'),
 ])
 const table = new Table($('table'), settings)
+deckReady.then(() => table.invalidate())
 const audio = type => { if (settings.sound) sound(type) }
 
 function formatTime(ms) {
@@ -73,7 +73,8 @@ function refresh(reason) {
     })
   }
   if (won(state)) {
-    $('result').textContent = state.score + ' poin · ' + state.moves + ' langkah · ' + formatTime(game.elapsed)
+    const parts = [state.score + ' poin', state.moves + ' langkah', formatTime(game.elapsed)]
+    $('result').textContent = parts.map(part => part.replace(' ', '\u00a0')).join(' · ')
     const fireworks = settings.animation && reason === 'auto'
     if (fireworks) {
       table.effects.fireworks()
@@ -114,7 +115,7 @@ function showHint() {
   const choice = hint(game.current)
   let text
   if (!choice) {
-    text = 'Belum ada langkah yang jelas. Coba urungkan langkah terakhir.'
+    text = 'Petunjuk tidak menemukan langkah berguna lagi. Coba urungkan atau mulai game baru.'
   } else if (choice.from === STOCK) {
     table.highlight(STOCK)
     text = game.current.piles[STOCK].length ? 'Buka kartu dari tumpukan kiri atas.' : 'Balik tumpukan untuk mengambil kartu lagi.'
@@ -147,6 +148,14 @@ function syncOptions() {
   $('audio').querySelector('i').innerHTML = icon(settings.sound ? 'audio' : 'muted')
 }
 
+// Paint the choices when the settings first open instead of delaying the first deal.
+function paintChoices() {
+  const show = (el, artwork) => { el.style.backgroundImage = 'url(' + artwork.toDataURL() + ')' }
+  const sevenOfHearts = 19
+  for (const el of document.querySelectorAll('[data-theme]')) show(el, cardBack(el.dataset.theme, 186, 260))
+  for (const el of document.querySelectorAll('[data-deck]')) show(el, cardFace(sevenOfHearts, el.dataset.deck, false, 186, 260))
+}
+
 function openPanel(id, title) {
   if (finishing) return
   clearTimeout(winTimeout)
@@ -160,6 +169,7 @@ function openPanel(id, title) {
 
 function start(seed) {
   modal.close()
+  $('table').focus({ preventScroll: true })
   clearHint()
   started = null
   game = session(seed, draw)
@@ -185,7 +195,6 @@ $('animation').onchange = e => {
   save(game, settings)
 }
 for (const el of document.querySelectorAll('[data-theme]')) {
-  el.style.backgroundImage = 'url(' + cardBack(el.dataset.theme, 186, 260).toDataURL() + ')'
   el.onclick = () => {
     settings.theme = el.dataset.theme
     syncOptions()
@@ -194,8 +203,6 @@ for (const el of document.querySelectorAll('[data-theme]')) {
   }
 }
 for (const el of document.querySelectorAll('[data-deck]')) {
-  const sevenOfHearts = 19
-  el.style.backgroundImage = 'url(' + cardFace(sevenOfHearts, el.dataset.deck, false, 186, 260).toDataURL() + ')'
   el.onclick = () => {
     settings.deck = el.dataset.deck
     syncOptions()
@@ -220,8 +227,13 @@ $('restart').onclick = () => start(game.current.seed)
 $('undo').onclick = takeBack
 $('hint').onclick = showHint
 $('help').onclick = () => openPanel('rules', 'Cara bermain')
+$('settings').addEventListener('click', paintChoices, { once: true })
 $('settings').onclick = () => openPanel('preferences', 'Pengaturan')
 $('close').onclick = () => modal.close()
+// A clicked button does not take the focus, so Space keeps drawing cards.
+for (const el of document.querySelectorAll('header button, footer button')) {
+  el.onmousedown = event => event.preventDefault()
+}
 modal.onclose = () => { tick(); resumeFinish() }
 modal.onclick = event => {
   if (event.target !== modal) return

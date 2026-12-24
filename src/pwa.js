@@ -1,3 +1,5 @@
+import { deckReady } from './art.js'
+
 const install = document.getElementById('install')
 const instructions = document.getElementById('install-guide')
 const status = document.getElementById('offline-status')
@@ -69,6 +71,7 @@ if (import.meta.env.PROD) {
     }
     instructions.hidden = !instructions.hidden
   }
-  if ('serviceWorker' in navigator) setupOffline()
+  // Saving the game for offline use must not compete with loading it.
+  if ('serviceWorker' in navigator) deckReady.then(setupOffline)
   else status.textContent = 'Gunakan HTTPS atau localhost untuk mengaktifkan mode offline.'
 }

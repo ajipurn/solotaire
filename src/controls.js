@@ -7,8 +7,7 @@ export function controls(table, { busy, move, undo, hint, clearHint, onCancel, s
   let focus = null
 
   function point(event) {
-    const rect = canvas.getBoundingClientRect()
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+    return { x: event.clientX - table.origin.x, y: event.clientY - table.origin.y }
   }
 
   function target(item, point, dx, dy) {

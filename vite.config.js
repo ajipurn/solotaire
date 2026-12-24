@@ -15,6 +15,8 @@ function offlineBuild() {
       const files = readdirSync(dir, { recursive: true, withFileTypes: true })
         .filter(file => file.isFile() && file.name !== 'sw.js' && file.name !== '.DS_Store')
         .map(file => join(file.parentPath, file.name).slice(dir.length + 1).replaceAll('\\', '/'))
+        // Only the system reads the icons, while installing the app.
+        .filter(file => !file.startsWith('icons/'))
         .sort()
       for (const file of files) version.update(file).update(readFileSync(join(dir, file)))
       // Hosts such as Cloudflare Pages redirect index.html to its folder, and browsers

@@ -7,7 +7,9 @@ import courtsUrl from './assets/courts.webp'
 const court = { width: 300, height: 482, frame: 5 }
 const courts = new Image()
 courts.src = courtsUrl
-export const deckReady = courts.decode()
+export let hasCourts = false
+// The game can start before the pictures of the Jacks, Queens and Kings arrive.
+export const deckReady = courts.decode().then(() => { hasCourts = true }, () => {})
 
 const suits = suitPaths.map(d => new Path2D(d))
 const ranks = rankPaths.map(d => new Path2D(d))
@@ -170,6 +172,7 @@ export function cardBack(theme, width, height) {
 }
 
 function drawCourt(c, card, [sx, sy, sw, sh], x, y, width) {
+  if (!hasCourts) return
   c.imageSmoothingQuality = 'high'
   c.drawImage(courts, (rank(card) - 11) * court.width + sx, suit(card) * court.height + sy, sw, sh,
     x, y, width, width * sh / sw)
@@ -266,12 +269,13 @@ export function slot(type, width, height) {
   return c.canvas
 }
 
-export function effect(kind) {
-  const c = surface(280, 360, 140, 180)
+// The shadow or glow around a card, or around a run of the given height.
+export function effect(kind, height = 140) {
+  const c = surface(280, 2 * (height + 40), 140, height + 40)
   const shadow = kind === 'shadow'
   c.shadowBlur = shadow ? 10 : 18
   c.shadowOffsetY = shadow ? 6 : 0
   c.shadowColor = shadow ? 'rgba(0,15,21,.55)' : '#ffda73'
-  box(c, 20, 20, 100, 140, 7, shadow ? '#0008' : null, shadow ? null : '#ffe296', 3)
+  box(c, 20, 20, 100, height, 7, shadow ? '#0008' : null, shadow ? null : '#ffe296', 3)
   return c.canvas
 }

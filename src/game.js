@@ -92,7 +92,8 @@ export function play(state, action) {
   return { ...state, piles, hidden, score: Math.max(0, score), moves: state.moves + 1 }
 }
 
-export function hint(state) {
+// The move that makes the most progress on the table, if there is one.
+function usefulMove(state) {
   let best = null
   let priority = 0
   for (const from of [0, 1, 2, 3, 4, 5, 6, WASTE]) {
@@ -104,6 +105,7 @@ export function hint(state) {
         else if (from === WASTE) weight = 2
         else if (index === first && first > 0) weight = 3
         else if (index === 0 && state.piles[to].length) weight = 1
+        else if (index > first && frees(state, from, index - 1)) weight = 1
         if (weight > priority) {
           best = { from, index, to }
           priority = weight
@@ -111,7 +113,25 @@ export function hint(state) {
       }
     }
   }
+  return best
+}
+
+// Whether a covered card could go to its foundation once the cards on it have left.
+function frees(state, from, index) {
+  const card = state.piles[from][index]
+  return rank(card) === state.piles[FOUNDATION + suit(card)].length + 1
+}
+
+export function hint(state) {
+  const best = usefulMove(state)
   if (best) return best
-  if (state.piles[STOCK].length || state.piles[WASTE].length) return { from: STOCK }
+  // Go through the rest of the stock and then all of it once more. If none of
+  // those cards helps, drawing again only leads back to the same table.
+  const cards = state.piles[STOCK].length + state.piles[WASTE].length
+  let next = state
+  for (let draws = 2 * (Math.ceil(cards / state.draw) + 1); cards && draws > 0; draws--) {
+    next = play(next, { from: STOCK })
+    if (usefulMove(next)) return { from: STOCK }
+  }
   return null
 }

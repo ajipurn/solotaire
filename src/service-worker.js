@@ -6,7 +6,8 @@ const assets = new Set(__FILES__.map(file => new URL(file, scope).href))
 self.addEventListener('install', event => {
   // One atomic cache fill. An incomplete download leaves the previous version active.
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(
-    Array.from(assets, url => new Request(url, { cache: 'reload' }))
+    // Ask the server for changes, but do not download the same files twice.
+    Array.from(assets, url => new Request(url, { cache: 'no-cache' }))
   )))
 })
 

@@ -2,11 +2,11 @@ import {
   CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry,
   Scene, SRGBColorSpace, WebGLRenderer,
 } from 'three'
-import { cardBack, cardFace, effect, slot } from './art.js'
+import { cardBack, cardFace, effect, hasCourts, slot } from './art.js'
 import { atRest, heldPose, inFlight, transitions } from './motion.js'
 import { Effects } from './effects.js'
 import { layout } from './layout.js'
-import { FOUNDATION, STOCK, WASTE } from './game.js'
+import { FOUNDATION, STOCK, WASTE, rank } from './game.js'
 
 function buildRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: false })
@@ -28,7 +28,8 @@ function buildRenderer(canvas) {
     render(scene, camera) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
-      ctx.scale(canvas.width / camera.right, canvas.height / -camera.bottom)
+      ctx.scale(canvas.width / (camera.right - camera.left), canvas.height / (camera.top - camera.bottom))
+      ctx.translate(-camera.left, camera.top)
       const planes = scene.children.filter(mesh => mesh.visible)
       planes.sort((a, b) => a.renderOrder - b.renderOrder)
       for (const mesh of planes) {
@@ -68,6 +69,7 @@ export class Table {
     canvas.addEventListener('webglcontextrestored', () => this.invalidate())
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(canvas)
+    this.observer.observe(canvas.parentElement)
     this.resize()
     this.watchPixels()
   }
@@ -124,31 +126,42 @@ export class Table {
     this.materials.clear()
   }
 
+  // The canvas fills the screen, so a held card or a spark is never cut off at the
+  // bars. The cards are laid out in its parent, between the bars.
   resize() {
     // Browsers place an element on the nearest whole pixels of the screen. Match
     // those pixels one to one, up to a full 5K display.
-    const { left, top, right, bottom } = this.canvas.getBoundingClientRect()
-    const [x0, y0, x1, y1] = [left, top, right, bottom].map(edge => Math.round(edge * devicePixelRatio))
+    const edges = element => {
+      const { left, top, right, bottom } = element.getBoundingClientRect()
+      return [left, top, right, bottom].map(edge => Math.round(edge * devicePixelRatio))
+    }
+    const [x0, y0, x1, y1] = edges(this.canvas)
+    const area = edges(this.canvas.parentElement)
+    const view = [x0, y0, x1, y1, ...area, devicePixelRatio].join()
+    if (view === this.view) return
+    this.view = view
     const { maxPixels = 5120 * 2880 } = this.renderer
     const shrink = Math.min(1, Math.sqrt(maxPixels / Math.max(1, (x1 - x0) * (y1 - y0))))
     const pixels = [x1 - x0, y1 - y0].map(length => Math.max(1, Math.floor(length * shrink)))
-    const view = [...pixels, devicePixelRatio].join()
-    if (view === this.view) return
-    this.view = view
     this.ratio = devicePixelRatio * shrink
+    const whole = length => Math.floor(length * shrink) / this.ratio
+    this.width = whole(area[2] - area[0])
+    this.height = whole(area[3] - area[1])
+    this.origin = { x: area[0] / devicePixelRatio, y: area[1] / devicePixelRatio }
+    const x = whole(area[0] - x0)
+    const y = whole(area[1] - y0)
     const [width, height] = pixels.map(length => length / this.ratio)
-    this.camera.right = width
-    this.camera.bottom = -height
+    Object.assign(this.camera, { left: -x, right: width - x, top: y, bottom: y - height })
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(...pixels, false)
-    this.effects.resize(width, height)
+    this.effects.resize(this.width, this.height, { x, y, width, height })
     if (this.state) this.update(this.state, 'resize')
   }
 
   update(state, reason) {
     const now = performance.now()
     const prev = this.board
-    this.board = layout(state, this.camera.right, -this.camera.bottom, this.settings.deck, this.ratio)
+    this.board = layout(state, this.width, this.height, this.settings.deck, this.ratio)
     this.state = state
     this.highlights = []
     this.fitArtwork(reason === 'resize')
@@ -214,7 +227,6 @@ export class Table {
     const { deck, theme } = this.settings
     const back = this.material('back-' + theme, () => cardBack(theme, ...this.pixels))
     const shadow = this.material('shadow', () => effect('shadow'))
-    const glow = this.material('glow', () => effect('glow'))
     for (const card of cards) {
       const { id } = card
       const { face, shade } = this.pieces[id]
@@ -249,7 +261,7 @@ export class Table {
       const w = size * (1 + lift * .052)
       face.visible = true
       const { small } = slots[card.pile].face
-      face.material = down ? back : this.material([deck, id, small].join('-'), () => cardFace(id, deck, small, ...this.pixels))
+      face.material = down ? back : this.material([deck, id, small, rank(id) > 10 && hasCourts].join('-'), () => cardFace(id, deck, small, ...this.pixels))
       face.position.set(x, -y, order + lift * 30)
       face.rotation.set(0, flip, tilt)
       face.scale.set(w, w * tall / size, 1)
@@ -266,9 +278,13 @@ export class Table {
       mesh.visible = pick != null
       if (!mesh.visible) return
       const item = typeof pick === 'number' ? cards[slots[pick].top] ?? slots[pick] : pick
-      mesh.material = glow
-      mesh.position.set(item.x, -item.y, 350)
-      mesh.scale.set(size * 1.43, size * 1.84, 1)
+      // Frame the whole run that moves along with a covered card.
+      const end = cards[slots[item.pile].top] ?? item
+      const run = Math.max(0, end.y - item.y)
+      const height = Math.round(140 + 100 * run / size)
+      mesh.material = this.material('glow-' + height, () => effect('glow', height))
+      mesh.position.set(item.x, -item.y - run / 2, 350)
+      mesh.scale.set(size * 1.43, size * 1.43 * (height + 40) / 140, 1)
       mesh.renderOrder = 700
     })
     this.renderer.render(this.scene, this.camera)

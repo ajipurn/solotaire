@@ -38,6 +38,7 @@ Workflow membutuhkan dua secret di repositori GitHub: `CLOUDFLARE_API_TOKEN` den
 - Ketuk tumpukan kiri atas untuk menarik kartu. Ketuk lagi saat kosong untuk membalik tumpukan buangan.
 - Buka **Pengaturan** untuk memilih tema kartu, Klasik atau Besar, dan warna belakang kartu.
 - Buka **Game Baru** untuk memilih mode satu atau tiga kartu, mengacak, atau mengulang susunan yang sama.
+- Pilih **Petunjuk** untuk melihat langkah berikutnya. Jika tidak ditemukan langkah berguna di meja maupun tumpukan, petunjuk akan mengatakannya.
 - Setelah ketujuh kolom terbuka, game mencari urutan langkah yang sah hingga menang, termasuk sisa kartu di tumpukan. Jika pencarian tidak menemukan solusi, kendali tetap di tangan pemain.
 - Pilih **Lewati animasi** untuk langsung melihat hasil. **Urungkan** setelah menang mengembalikan langkah terakhir sebelum penyelesaian otomatis.
 

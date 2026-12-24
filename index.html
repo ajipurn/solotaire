@@ -14,6 +14,7 @@
     <link rel="icon" href="/spade.svg" type="image/svg+xml" />
     <title>Solitaire · Klondike</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="preload" as="image" type="image/webp" href="/src/assets/courts.webp" />
   </head>
   <body>
     <div class="felt" aria-hidden="true"></div>
@@ -43,7 +44,7 @@
     </footer>
     <dialog id="modal" aria-labelledby="modal-title">
       <button class="circle close" id="close" aria-label="Tutup"><i data-icon="close"></i></button>
-      <h2 id="modal-title"></h2>
+      <h2 id="modal-title" tabindex="-1" autofocus></h2>
       <section id="new-game" hidden>
         <p>Pilih jumlah kartu yang dibuka setiap kali mengambil dari tumpukan.</p>
         <div class="options">

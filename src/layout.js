@@ -12,7 +12,7 @@ const fullEdges = 11
 function tableGeometry(width, height, deck, { snap, floor }) {
   const narrow = width < 700 && height > width * .78
   const portrait = height > width * .84
-  const short = height < 340 && !narrow
+  const short = height < 400 && !narrow
   const gap = narrow ? .09 : portrait ? .13 : .23
   const margin = narrow ? 8 : Math.min(48, width * (portrait ? .03 : .04))
   const available = Math.min((width - 2 * margin) / (7 + 6 * gap), 182)

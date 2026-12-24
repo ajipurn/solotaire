@@ -48,21 +48,30 @@ export class Effects {
     this.lastSpark = 0
   }
 
-  resize(width, height) {
+  // Particles start in the play area but may fly over the rest of the screen.
+  resize(width, height, screen) {
     this.clear()
     const ratio = Math.min(1.5, devicePixelRatio)
-    this.canvas.width = Math.round(width * ratio)
-    this.canvas.height = Math.round(height * ratio)
+    this.canvas.width = Math.round(screen.width * ratio)
+    this.canvas.height = Math.round(screen.height * ratio)
     this.ctx.scale(ratio, ratio)
+    this.ctx.translate(screen.x, screen.y)
     this.width = width
     this.height = height
+    this.screen = screen
+  }
+
+  wipe() {
+    if (!this.screen) return
+    const { x, y, width, height } = this.screen
+    this.ctx.clearRect(-x, -y, width, height)
   }
 
   clear() {
     cancelAnimationFrame(this.frame)
     this.frame = null
     this.events.length = 0
-    this.ctx.clearRect(0, 0, this.width, this.height)
+    this.wipe()
   }
 
   add(time, duration, draw) {
@@ -72,7 +81,7 @@ export class Effects {
 
   paint(now) {
     const c = this.ctx
-    c.clearRect(0, 0, this.width, this.height)
+    this.wipe()
     this.events = this.events.filter(({ time, duration, draw }) => {
       const t = (now - time) / duration
       if (t >= 1) return false

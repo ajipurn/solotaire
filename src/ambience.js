@@ -1,14 +1,13 @@
 // A small, tileable noise texture gives the green cloth a woven grain.
 export function felt() {
   const tile = document.createElement('canvas')
-  tile.width = tile.height = 512
+  tile.width = tile.height = 256
   const ctx = tile.getContext('2d')
-  const image = ctx.createImageData(512, 512)
-  for (let i = 0; i < image.data.length; i += 4) {
-    const x = (i / 4) % 512
-    const y = Math.floor(i / 2048)
-    const n = Math.random() * 80 + Math.random() * 46 + (x + y) % 4 * 6 + 56
-    image.data.set([n, n, n, 255], i)
+  const image = ctx.createImageData(256, 256)
+  const pixels = new Uint32Array(image.data.buffer)
+  for (let i = 0; i < pixels.length; i++) {
+    const n = Math.random() * 80 + Math.random() * 46 + (i + (i >> 8)) % 4 * 6 + 56
+    pixels[i] = 0xff000000 | n << 16 | n << 8 | n
   }
   ctx.putImageData(image, 0, 0)
   document.querySelector('.felt').style.setProperty('--weave', 'url(' + tile.toDataURL() + ')')
