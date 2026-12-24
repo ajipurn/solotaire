@@ -19,15 +19,16 @@ function buildRenderer(canvas) {
   // Keep the same scene playable if hardware acceleration is disabled.
   const ctx = canvas.getContext('2d')
   return {
-    setPixelRatio(ratio) { this.ratio = ratio },
+    maxPixels: 3200000,
     setSize(w, h) {
-      canvas.width = w * this.ratio
-      canvas.height = h * this.ratio
-      ctx.scale(this.ratio, this.ratio)
+      canvas.width = w
+      canvas.height = h
       ctx.imageSmoothingQuality = 'high'
     },
-    render(scene) {
+    render(scene, camera) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.scale(canvas.width / camera.right, canvas.height / -camera.bottom)
       const planes = scene.children.filter(mesh => mesh.visible)
       planes.sort((a, b) => a.renderOrder - b.renderOrder)
       for (const mesh of planes) {
@@ -68,6 +69,15 @@ export class Table {
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(canvas)
     this.resize()
+    this.watchPixels()
+  }
+
+  // Moving to another screen can change the pixel density but not the size.
+  watchPixels() {
+    matchMedia('(resolution: ' + devicePixelRatio + 'dppx)').addEventListener('change', () => {
+      this.resize()
+      this.watchPixels()
+    }, { once: true })
   }
 
   plane() {
@@ -91,14 +101,46 @@ export class Table {
     return this.materials.get(key)
   }
 
+  // Paint the artwork at the exact size of a card, so a resting card is never
+  // rescaled. While a window is being resized, stretch the last artwork instead.
+  fitArtwork(wait) {
+    clearTimeout(this.repaint)
+    const { size, tall } = this.board
+    const pixels = [size, tall].map(length => Math.round(length * this.ratio))
+    if (String(pixels) === String(this.pixels)) return
+    if (wait && this.pixels) {
+      this.repaint = setTimeout(() => {
+        this.fitArtwork()
+        this.placeSlots()
+        this.invalidate()
+      }, 120)
+      return
+    }
+    this.pixels = pixels
+    for (const material of this.materials.values()) {
+      material.map.dispose()
+      material.dispose()
+    }
+    this.materials.clear()
+  }
+
   resize() {
-    const { clientWidth: width, clientHeight: height } = this.canvas
-    if (width === this.camera.right && -height === this.camera.bottom) return
+    // Browsers place an element on the nearest whole pixels of the screen. Match
+    // those pixels one to one, up to a full 5K display.
+    const { left, top, right, bottom } = this.canvas.getBoundingClientRect()
+    const [x0, y0, x1, y1] = [left, top, right, bottom].map(edge => Math.round(edge * devicePixelRatio))
+    const { maxPixels = 5120 * 2880 } = this.renderer
+    const shrink = Math.min(1, Math.sqrt(maxPixels / Math.max(1, (x1 - x0) * (y1 - y0))))
+    const pixels = [x1 - x0, y1 - y0].map(length => Math.max(1, Math.floor(length * shrink)))
+    const view = [...pixels, devicePixelRatio].join()
+    if (view === this.view) return
+    this.view = view
+    this.ratio = devicePixelRatio * shrink
+    const [width, height] = pixels.map(length => length / this.ratio)
     this.camera.right = width
     this.camera.bottom = -height
     this.camera.updateProjectionMatrix()
-    this.renderer.setPixelRatio(Math.max(1, Math.min(2, Math.sqrt(3200000 / (width * height)))))
-    this.renderer.setSize(width, height, false)
+    this.renderer.setSize(...pixels, false)
     this.effects.resize(width, height)
     if (this.state) this.update(this.state, 'resize')
   }
@@ -106,10 +148,10 @@ export class Table {
   update(state, reason) {
     const now = performance.now()
     const prev = this.board
-    this.board = layout(state, this.canvas.clientWidth, this.canvas.clientHeight, this.settings.deck)
+    this.board = layout(state, this.camera.right, -this.camera.bottom, this.settings.deck, this.ratio)
     this.state = state
     this.highlights = []
-    const { slots, size } = this.board
+    this.fitArtwork(reason === 'resize')
     const animate = this.settings.animation && reason !== 'resize' && reason !== 'instant'
     this.motion = animate ? transitions(prev, this.board, this.poses, this.motion, this.drag, reason, now) : []
     if (this.motion.length) this.effects.move(this.board, prev, this.motion, reason)
@@ -117,17 +159,22 @@ export class Table {
     this.drag = null
     this.shaking = null
 
+    this.placeSlots()
+    this.invalidate()
+  }
+
+  placeSlots() {
+    const { slots, size, tall } = this.board
     for (const place of slots) {
       const mesh = this.slots[place.pile]
       const type = place.pile < FOUNDATION ? 'king' : place.pile === STOCK ? 'recycle'
         : place.pile === WASTE ? 'empty' : place.pile - FOUNDATION
-      mesh.material = this.material('slot-' + type, () => slot(type))
+      mesh.material = this.material('slot-' + type, () => slot(type, ...this.pixels))
       mesh.visible = place.top === undefined
       mesh.position.set(place.x, -place.y, 0)
-      mesh.scale.set(size, size * 1.4, 1)
+      mesh.scale.set(size, tall, 1)
       mesh.renderOrder = -1
     }
-    this.invalidate()
   }
 
   dragBy(ids, dx, dy, touch) {
@@ -163,9 +210,9 @@ export class Table {
   }
 
   render(now) {
-    const { cards, slots, size } = this.board
+    const { cards, slots, size, tall } = this.board
     const { deck, theme } = this.settings
-    const back = this.material('back-' + theme, () => cardBack(theme))
+    const back = this.material('back-' + theme, () => cardBack(theme, ...this.pixels))
     const shadow = this.material('shadow', () => effect('shadow'))
     const glow = this.material('glow', () => effect('glow'))
     for (const card of cards) {
@@ -202,10 +249,10 @@ export class Table {
       const w = size * (1 + lift * .052)
       face.visible = true
       const { small } = slots[card.pile].face
-      face.material = down ? back : this.material([deck, id, small].join('-'), () => cardFace(id, deck, small))
+      face.material = down ? back : this.material([deck, id, small].join('-'), () => cardFace(id, deck, small, ...this.pixels))
       face.position.set(x, -y, order + lift * 30)
       face.rotation.set(0, flip, tilt)
-      face.scale.set(w, w * 1.4, 1)
+      face.scale.set(w, w * tall / size, 1)
       face.renderOrder = order * 2 + 1
       shade.visible = true
       shade.material = shadow

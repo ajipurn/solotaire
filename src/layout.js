@@ -8,7 +8,8 @@ const fullEdges = 11
 
 // Only the viewport determines the size of the deck and the anchors of all
 // thirteen piles. Dealing, dragging and building runs cannot move the slots.
-function tableGeometry(width, height, deck) {
+// Sizes and edges fall on whole device pixels, which keeps cards sharp and gaps equal.
+function tableGeometry(width, height, deck, { snap, floor }) {
   const narrow = width < 700 && height > width * .78
   const portrait = height > width * .84
   const short = height < 340 && !narrow
@@ -24,21 +25,28 @@ function tableGeometry(width, height, deck) {
   const fit = small => Math.min(available, height / (fixed + fullEdges * minimumStep(deck, small)))
   const regularSize = fit(false)
   const small = regularSize < 73
-  const size = small ? fit(true) : regularSize
-  const stride = (1 + gap) * size
-  const left = (width - 6 * stride) / 2
+  const size = floor(small ? fit(true) : regularSize)
+  const tall = snap(1.4 * size)
+  const stride = floor((1 + gap) * size)
+  const left = snap((width - 6 * stride - size) / 2) + size / 2
   const backStep = short ? .18 : narrow ? .28 : .215
   const free = Math.max(0, height - (fixed + fullEdges * minimumStep(deck, small)) * size)
   const inset = top * size + Math.min(free * .4, (portrait ? 1.55 : .35) * size)
-  const upperY = inset + .7 * size
-  const lowerY = upperY + (1.4 + gapY) * size
-  const room = (height - lowerY) / size - .7 - bottom
-  return { size, stride, left, upperY, lowerY, backStep, room, small }
+  const upperY = snap(inset) + tall / 2
+  const lowerY = upperY + tall + snap(gapY * size)
+  const room = height - lowerY - tall / 2 - bottom * size
+  return { size, tall, stride, left, upperY, lowerY, backStep: snap(backStep * size), room, small }
 }
 
-export function layout(state, width, height, deck = 'classic') {
-  const { size, stride, left, upperY, lowerY, backStep, room, small } = tableGeometry(width, height, deck)
-  const { step: normalStep, fan: fanStep } = cardMetrics(deck, small)
+export function layout(state, width, height, deck = 'classic', ratio = 1) {
+  const snap = length => Math.round(length * ratio) / ratio
+  const floor = length => Math.floor(length * ratio) / ratio
+  const { size, tall, stride, left, upperY, lowerY, backStep, room, small } =
+    tableGeometry(width, height, deck, { snap, floor })
+  const metrics = cardMetrics(deck, small)
+  const normalStep = snap(metrics.step * size)
+  const fanStep = snap(metrics.fan * size)
+  const stockStep = Math.max(1 / ratio, snap(.019 * size))
   const slots = []
   const cards = []
   const slotsX = [0, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 0, 1]
@@ -49,9 +57,9 @@ export function layout(state, width, height, deck = 'classic') {
     const down = state.hidden[pile] || 0
     // Fit each column independently, tightening its backs before its exposed cards.
     const gaps = tableau ? Math.max(0, ids.length - down - 1) : 0
-    const step = gaps ? Math.min(normalStep, (room - down * minBackStep) / gaps) : normalStep
-    const covered = down ? Math.min(backStep, (room - gaps * step) / down) : 0
-    slots.push({ x, y, pile, top: ids.at(-1), face: { small, step } })
+    const step = gaps ? Math.min(normalStep, floor((room - down * minBackStep * size) / gaps)) : normalStep
+    const covered = down ? Math.min(backStep, floor((room - gaps * step) / down)) : 0
+    slots.push({ x, y, pile, top: ids.at(-1), face: { small, step: step / size } })
     for (const [index, id] of ids.entries()) {
       const depth = ids.length - index - 1
       const stock = pile === STOCK
@@ -59,17 +67,17 @@ export function layout(state, width, height, deck = 'classic') {
       const fan = waste && state.draw === 3 ? Math.max(0, Math.min(ids.length, 3) - 1 - depth) : 0
       const offset = tableau
         ? Math.min(index, down) * covered + Math.max(0, index - down) * step
-        : stock ? Math.min(3, depth) * .019 : 0
+        : stock ? Math.min(3, depth) * stockStep : 0
       cards[id] = {
         id, pile, index, down: stock || index < down,
-        x: x + fan * size * fanStep,
-        y: y + offset * size,
+        x: x + fan * fanStep,
+        y: y + offset,
         order: (tableau ? 70 : 0) + index,
         visible: tableau || depth < (stock ? 4 : waste ? 3 : 2),
       }
     }
   }
-  return { size, slots, cards }
+  return { size, tall, slots, cards }
 }
 
 export function pick(board, point) {

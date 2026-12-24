@@ -185,7 +185,7 @@ $('animation').onchange = e => {
   save(game, settings)
 }
 for (const el of document.querySelectorAll('[data-theme]')) {
-  el.style.backgroundImage = 'url(' + cardBack(el.dataset.theme).toDataURL() + ')'
+  el.style.backgroundImage = 'url(' + cardBack(el.dataset.theme, 186, 260).toDataURL() + ')'
   el.onclick = () => {
     settings.theme = el.dataset.theme
     syncOptions()
@@ -195,7 +195,7 @@ for (const el of document.querySelectorAll('[data-theme]')) {
 }
 for (const el of document.querySelectorAll('[data-deck]')) {
   const sevenOfHearts = 19
-  el.style.backgroundImage = 'url(' + cardFace(sevenOfHearts, el.dataset.deck, false).toDataURL() + ')'
+  el.style.backgroundImage = 'url(' + cardFace(sevenOfHearts, el.dataset.deck, false, 186, 260).toDataURL() + ')'
   el.onclick = () => {
     settings.deck = el.dataset.deck
     syncOptions()

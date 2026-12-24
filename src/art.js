@@ -1,10 +1,10 @@
 import { rank, red, suit } from './game.js'
-import { cardMetrics } from './card-metrics.js'
+import { cardMetrics, suitHalfHeight } from './card-metrics.js'
 import { pipSpots, rankPaths, suitPaths } from './pips.js'
 import courtsUrl from './assets/courts.webp'
 
 // Jack, Queen and King of each suit, packed by suit without their pips.
-const court = { width: 300, height: 482, pipX: .163, pipY: .107 }
+const court = { width: 300, height: 482, frame: 5 }
 const courts = new Image()
 courts.src = courtsUrl
 export const deckReady = courts.decode()
@@ -16,12 +16,14 @@ const looks = {
   large: { paper: '#f3efe5', edge: '#55647a', black: '#0c2340', red: '#c4281c' },
 }
 
-function surface(width, height, scale) {
+// A canvas of the given size in pixels, drawn in artwork units.
+function surface(width, height, unitsWide = 100, unitsHigh = 140) {
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(width * scale)
-  canvas.height = Math.round(height * scale)
-  const ctx = canvas.getContext('2d')
-  ctx.scale(scale, scale)
+  canvas.width = width
+  canvas.height = height
+  // Small canvases paint faster and smoother without the graphics card.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.scale(width / unitsWide, height / unitsHigh)
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
   return ctx
@@ -86,12 +88,19 @@ function sparkle(c, x, y, size, fill, ratio = 1) {
   c.restore()
 }
 
-function cardBase(scale = 3.5) {
-  const c = surface(100, 140, scale)
+// The outline of a whole card. Its line covers whole pixels, so it stays crisp.
+function cardShape(c, fill, stroke) {
+  const pixel = 100 / c.canvas.width
+  const line = Math.max(1, Math.round(.7 / pixel)) * pixel
+  box(c, line / 2, line / 2, 100 - line, 140 - line, 6.5, fill, stroke, line)
+}
+
+function cardBase(width, height) {
+  const c = surface(width, height)
   const g = c.createLinearGradient(0, 0, 45, 140)
   g.addColorStop(0, '#fffefa')
   g.addColorStop(1, '#faf8ed')
-  box(c, .35, .35, 99.3, 139.3, 7, g, '#e8e5d8', .7)
+  cardShape(c, g, '#e8e5d8')
   return c
 }
 
@@ -101,9 +110,9 @@ export const backs = {
   violet: ['#34245e', '#5c4088', '#ffdf99'],
 }
 
-export function cardBack(theme) {
+export function cardBack(theme, width, height) {
   const [deep, light, foil] = backs[theme]
-  const c = cardBase()
+  const c = cardBase(width, height)
   const bg = c.createRadialGradient(49, 65, 4, 50, 70, 84)
   bg.addColorStop(0, light)
   bg.addColorStop(1, deep)
@@ -154,10 +163,8 @@ export function cardBack(theme) {
   dot(c, 0, 0, 20.2, null, foil, .5)
   path(c, 'M-2 -16 A16.2 16.2 0 1 0 15 7 A14.9 14.9 0 0 1 -2 -16', foil)
   sparkle(c, 5, -5, 6.4, foil, 1.25)
-  sparkle(c, -2, 2, 2.3, foil, 1.2)
   dot(c, 12, -10, .9, foil)
   dot(c, 11, 1, .8, foil)
-  dot(c, -4.5, -9, .7, foil)
   c.restore()
   return c.canvas
 }
@@ -172,13 +179,14 @@ function classicFace(c, card, metrics, ink) {
   const type = suit(card)
   const value = rank(card)
   if (value > 10) {
-    const { court: width, pip: size } = metrics
-    const height = width * court.height / court.width
+    const { court: width, courtPip: size } = metrics
     const left = 50 - width / 2
-    const top = 70 - height / 2
+    const top = 70 - width * court.height / court.width / 2
     drawCourt(c, card, [0, 0, court.width, court.height], left, top, width)
-    const x = left + court.pipX * width
-    const y = top + court.pipY * height
+    // Set the pip equally far from both sides of the frame, clear of its line.
+    const inset = size * suitHalfHeight + 2
+    const x = left + inset
+    const y = top + inset
     pip(c, type, x, y, size, ink)
     pip(c, type, 100 - x, 140 - y, size, ink, true)
   } else {
@@ -204,35 +212,45 @@ function largeFace(c, card, metrics, ink) {
   const type = suit(card)
   const value = rank(card)
   if (value > 10) {
-    // Enlarge the upper half of the figure and tint its white paper like the card.
+    // Fill the card from edge to edge, level with the top of a large pip, and tint
+    // the white paper of the figure like the card.
+    const top = metrics.pipY - metrics.pip * .484
+    const { frame } = court
+    const width = court.width - 2 * frame
     c.save()
-    c.beginPath()
-    c.roundRect(.35, .35, 99.3, 139.3, 6.3)
+    cardShape(c)
     c.clip()
     c.globalCompositeOperation = 'multiply'
-    drawCourt(c, card, [24, 7, 252, 234], .35, 47.4, 99.3)
+    drawCourt(c, card, [frame, frame, width, width * (140 - top) / 100], 0, top, 100)
     c.restore()
-  } else pip(c, type, 50, metrics.aceY, metrics.ace, ink)
+  } else pip(c, type, 50, metrics.pipY, metrics.pip, ink)
   c.fillStyle = ink
-  c.textAlign = 'center'
-  // Capitals and figures of this typeface are .7 em high.
-  c.font = '400 ' + metrics.height / .7 + 'px "DM Serif Display", serif'
-  c.fillText(['A', 2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K'][value - 1], metrics.x, metrics.y + metrics.height / 2)
+  const label = ['A', 2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K'][value - 1]
+  const setSize = size => {
+    c.font = '400 ' + size + 'px "DM Serif Display", serif'
+    return c.measureText(label)
+  }
+  // Figures and capitals of this typeface differ in height. Give them all the same
+  // height, and start the ink itself, not the blank space beside it, at the margin.
+  const { actualBoundingBoxAscent: ascent, actualBoundingBoxLeft: left } = setSize(100)
+  const scale = metrics.height / ascent
+  setSize(100 * scale)
+  c.fillText(label, metrics.margin + left * scale, metrics.margin + metrics.height)
   pip(c, type, metrics.suitX, metrics.suitY, metrics.size, ink)
 }
 
-export function cardFace(card, deck, small) {
-  const c = surface(100, 140, small ? 2 : 3)
+export function cardFace(card, deck, small, width, height) {
+  const c = surface(width, height)
   const { paper, edge, black, red: scarlet } = looks[deck]
   const draw = deck === 'large' ? largeFace : classicFace
-  box(c, .35, .35, 99.3, 139.3, 6.3, paper)
+  cardShape(c, paper)
   draw(c, card, cardMetrics(deck, small), red(card) ? scarlet : black)
-  box(c, .35, .35, 99.3, 139.3, 6.3, null, edge, .7)
+  cardShape(c, null, edge)
   return c.canvas
 }
 
-export function slot(type) {
-  const c = surface(100, 140, 3)
+export function slot(type, width, height) {
+  const c = surface(width, height)
   box(c, 1, 1, 98, 138, 7, 'rgba(0,26,24,.14)', 'rgba(213,244,217,.33)', 1.4)
   const tint = 'rgba(209,238,210,.3)'
   if (typeof type === 'number') pip(c, type, 50, 70, 36, tint)
@@ -249,7 +267,7 @@ export function slot(type) {
 }
 
 export function effect(kind) {
-  const c = surface(140, 180, 2)
+  const c = surface(280, 360, 140, 180)
   const shadow = kind === 'shadow'
   c.shadowBlur = shadow ? 10 : 18
   c.shadowOffsetY = shadow ? 6 : 0

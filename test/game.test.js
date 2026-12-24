@@ -4,7 +4,7 @@ import { deal, hint, legal, movable, play, rank, red, suit, won, FOUNDATION, STO
 import { finishPlan } from '../src/solve.js'
 import { session, apply, undo } from '../src/session.js'
 import { layout, pick, dropTarget } from '../src/layout.js'
-import { cardMetrics, decks } from '../src/card-metrics.js'
+import { cardMetrics, decks, suitHalfHeight } from '../src/card-metrics.js'
 import { pipSpots, rankPaths, suitPaths } from '../src/pips.js'
 import { atRest, inFlight, transitions } from '../src/motion.js'
 
@@ -210,7 +210,7 @@ test('stacked cards keep the whole rank and suit in sight in both decks', () => 
       const start = layout(state, w, h, deck)
       const { small } = start.slots[6].face
       const { y, height, suitY, size: suitSize, step } = cardMetrics(deck, small)
-      const inkBottom = Math.max(y + height / 2, suitY + suitSize * .55) / 100
+      const inkBottom = Math.max(y + height / 2, suitY + suitSize * suitHalfHeight) / 100
       assert.ok(step > inkBottom)
       for (let count = 2; count <= 13; count++) {
         state.piles[6].push(state.piles[STOCK].pop())
@@ -220,8 +220,9 @@ test('stacked cards keep the whole rank and suit in sight in both decks', () => 
         const run = state.piles[6].slice(6).map(id => cards[id])
         for (let i = 1; i < run.length; i++) {
           const edge = (run[i].y - run[i - 1].y) / size
-          // Only a full run to the Ace may trim the very foot of the index.
-          assert.ok(edge >= inkBottom * (count === 13 ? .92 : 1), [deck, w, h, count, edge].join(' '))
+          // Whole pixels may cost one pixel of the space below the index. Only a full
+          // run to the Ace may trim the very foot of the index itself.
+          assert.ok(edge + 1 / size >= inkBottom * (count === 13 ? .92 : 1), [deck, w, h, count, edge].join(' '))
         }
         assert.ok(run.at(-1).y + .7 * size <= h - .15 * size)
       }
@@ -243,14 +244,42 @@ test('full runs above hidden cards and three-card draws fit on the board', () =>
       const last = cards[state.piles[6].at(-1)]
       assert.ok(last.y + .7 * size < h)
       assert.ok(slots[STOCK].y - .7 * size > 0)
-      // The next card must leave the whole rank visible. The widest, a 10 in the
-      // large deck, reaches .6 of its height to either side.
-      const { x, height } = cardMetrics(deck, slots[WASTE].face.small)
-      const edge = size * (x + height * .6) / 100
+      // The next card must leave the whole rank visible, up to the widest, a 10.
+      const { margin, height } = cardMetrics(deck, slots[WASTE].face.small)
+      const edge = size * (margin + height * (deck === 'large' ? 1.25 : .643)) / 100
       const [first, second, third] = state.piles[WASTE].map(id => cards[id])
       assert.ok(second.x - first.x > edge)
       assert.ok(third.x - second.x > edge)
       assert.ok(cards[state.piles[WASTE].at(-1)].x + size < slots[FOUNDATION].x)
+    }
+  }
+})
+
+test('cards land on whole pixels with equal gaps on every screen density', () => {
+  const state = deal(185843, 3)
+  for (let i = 0; i < 6; i++) state.piles[6].push(state.piles[STOCK].pop())
+  state.piles[WASTE].push(...state.piles[STOCK].splice(-3))
+  for (const deck of Object.keys(decks)) {
+    for (const ratio of [1, 1.5, 2, 2.625, 3]) {
+      for (const [w, h] of [[1440, 711], [1024, 607], [390, 574], [320, 358], [844, 288]]) {
+        const { cards, slots, size, tall } = layout(state, w, h, deck, ratio)
+        const whole = length => assert.ok(Math.abs(length * ratio - Math.round(length * ratio)) < 1e-6)
+        const distinct = lengths => new Set(lengths.map(length => Math.round(length * ratio))).size
+        whole(size)
+        whole(tall)
+        for (const { x, y } of [...slots, ...cards]) {
+          whole(x - size / 2)
+          whole(y - tall / 2)
+        }
+        const gaps = list => list.slice(1).map((item, i) => item - list[i])
+        assert.equal(distinct(gaps(slots.slice(0, 7).map(slot => slot.x))), 1)
+        const column = state.piles[6].map(id => cards[id].y)
+        assert.equal(distinct(gaps(column.slice(0, 7))), 1)
+        assert.equal(distinct(gaps(column.slice(6))), 1)
+        assert.equal(distinct(gaps(state.piles[WASTE].map(id => cards[id].x))), 1)
+        // The table sits in the middle of the screen, to the nearest pixel.
+        assert.ok(Math.abs(slots[0].x + slots[6].x - w) <= 1 / ratio + 1e-6)
+      }
     }
   }
 })
@@ -334,9 +363,14 @@ test('ranks share one height and number cards carry the right count of pips', ()
   assert.equal(rankPaths.length, 13)
   pipSpots.forEach((spots, i) => assert.equal(new Set(spots.map(String)).size, i + 1))
   for (const small of [false, true]) {
-    const { pip, column, row, x, size } = cardMetrics('classic', small)
-    // The corner index and the outer pips never touch.
+    const { margin, x, y, height, pip, column, row, suitX, size, court } = cardMetrics('classic', small)
+    // The ink of the corner index starts equally far from both edges of the card.
+    assert.ok(Math.abs(x - extent(outline(rankPaths[1]), 0).size * height / 200 - margin) < .05)
+    assert.equal(y - height / 2, margin)
+    assert.equal(suitX, x)
+    // It never touches the outer pips or the frame of a court card.
     assert.ok(50 - column - pip * .455 > x + size * .455 + 2)
+    assert.ok(50 - court / 2 > x + height * .3215 + 1)
     for (const spots of pipSpots) {
       for (const [i, a] of spots.entries()) {
         for (const b of spots.slice(i + 1)) {
@@ -344,5 +378,18 @@ test('ranks share one height and number cards carry the right count of pips', ()
         }
       }
     }
+  }
+})
+
+test('the large deck keeps equal margins and centers its large pip below the index', () => {
+  const widest = Math.max(...suitPaths.map(d => extent(outline(d), 0).size))
+  for (const small of [false, true]) {
+    const { margin, y, height, suitX, suitY, size, pip, pipY } = cardMetrics('large', small)
+    assert.equal(y - height / 2, margin)
+    assert.equal(suitY, y)
+    assert.ok(Math.abs(100 - suitX - size * widest / 200 - margin) < .3)
+    const above = pipY - pip * .484 - (margin + height)
+    const below = 140 - pipY - pip * .484
+    assert.ok(Math.abs(above - below) < .01)
   }
 })
