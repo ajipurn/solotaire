@@ -1,17 +1,20 @@
-import { rank, suit } from './game.js'
-import { cardIndex } from './card-metrics.js'
+import { rank, red, suit } from './game.js'
+import { cardMetrics } from './card-metrics.js'
 import { pipSpots, rankPaths, suitPaths } from './pips.js'
 import courtsUrl from './assets/courts.webp'
 
 // Jack, Queen and King of each suit, packed by suit without their pips.
-const court = { width: 240, height: 386, pipX: .163, pipY: .107 }
+const court = { width: 300, height: 482, pipX: .163, pipY: .107 }
 const courts = new Image()
 courts.src = courtsUrl
 export const deckReady = courts.decode()
 
 const suits = suitPaths.map(d => new Path2D(d))
 const ranks = rankPaths.map(d => new Path2D(d))
-const inks = ['#17181c', '#cf1b2b', '#17181c', '#cf1b2b']
+const looks = {
+  classic: { paper: '#fff', edge: '#e3e1d9', black: '#17181c', red: '#cf1b2b' },
+  large: { paper: '#f3efe5', edge: '#55647a', black: '#0c2340', red: '#c4281c' },
+}
 
 function surface(width, height, scale) {
   const canvas = document.createElement('canvas')
@@ -159,58 +162,72 @@ export function cardBack(theme) {
   return c.canvas
 }
 
-function indices(c, card, small, stacked = false) {
-  const { x, y, width, height, suitY, size } = cardIndex(small)
-  const ink = inks[suit(card)]
-  c.save()
-  c.translate(x, y)
-  c.scale(height / 100, height / 100)
-  c.fillStyle = ink
-  c.fill(ranks[rank(card) - 1], 'evenodd')
-  c.restore()
-  pip(c, suit(card), stacked ? x + width * 1.22 : x, stacked ? y : suitY, size, ink)
-}
-
-function courtFigure(c, card, { court: width, pip: size }, small) {
-  const height = width * court.height / court.width
-  const left = 50 - width / 2
-  const top = 70 - height / 2
+function drawCourt(c, card, [sx, sy, sw, sh], x, y, width) {
   c.imageSmoothingQuality = 'high'
-  c.drawImage(courts, (rank(card) - 11) * court.width, suit(card) * court.height, court.width, court.height,
-    left, top, width, height)
-  // On a small card the corner index already sits right beside these pips.
-  if (small) return
-  const x = left + court.pipX * width
-  const y = top + court.pipY * height
-  pip(c, suit(card), x, y, size, inks[suit(card)])
-  pip(c, suit(card), 100 - x, 140 - y, size, inks[suit(card)], true)
+  c.drawImage(courts, (rank(card) - 11) * court.width + sx, suit(card) * court.height + sy, sw, sh,
+    x, y, width, width * sh / sw)
 }
 
-export function cardFace(card, small) {
-  const c = surface(100, 140, small ? 2 : 3)
-  box(c, .35, .35, 99.3, 139.3, 6.3, '#fff', '#e3e1d9', .7)
-  const metrics = cardIndex(small)
+function classicFace(c, card, metrics, ink) {
+  const type = suit(card)
   const value = rank(card)
-  if (value > 10) courtFigure(c, card, metrics, small)
-  else {
+  if (value > 10) {
+    const { court: width, pip: size } = metrics
+    const height = width * court.height / court.width
+    const left = 50 - width / 2
+    const top = 70 - height / 2
+    drawCourt(c, card, [0, 0, court.width, court.height], left, top, width)
+    const x = left + court.pipX * width
+    const y = top + court.pipY * height
+    pip(c, type, x, y, size, ink)
+    pip(c, type, 100 - x, 140 - y, size, ink, true)
+  } else {
     for (const [column, row] of pipSpots[value - 1]) {
-      pip(c, suit(card), 50 + column * metrics.column, 70 + row * metrics.row,
-        value === 1 ? metrics.ace : metrics.pip, inks[suit(card)], row > 0)
+      pip(c, type, 50 + column * metrics.column, 70 + row * metrics.row,
+        value === 1 ? metrics.ace : metrics.pip, ink, row > 0)
     }
   }
   for (let i = 0; i < 2; i++) {
-    indices(c, card, small)
+    c.save()
+    c.translate(metrics.x, metrics.y)
+    c.scale(metrics.height / 100, metrics.height / 100)
+    c.fillStyle = ink
+    c.fill(ranks[value - 1], 'evenodd')
+    c.restore()
+    pip(c, type, metrics.suitX, metrics.suitY, metrics.size, ink)
     c.translate(100, 140)
     c.rotate(Math.PI)
   }
-  return c.canvas
 }
 
-// A covered card exposes both identifiers even when its vertical index would be hidden.
-export function cardStrip(card, small) {
+function largeFace(c, card, metrics, ink) {
+  const type = suit(card)
+  const value = rank(card)
+  if (value > 10) {
+    // Enlarge the upper half of the figure and tint its white paper like the card.
+    c.save()
+    c.beginPath()
+    c.roundRect(.35, .35, 99.3, 139.3, 6.3)
+    c.clip()
+    c.globalCompositeOperation = 'multiply'
+    drawCourt(c, card, [24, 7, 252, 234], .35, 47.4, 99.3)
+    c.restore()
+  } else pip(c, type, 50, metrics.aceY, metrics.ace, ink)
+  c.fillStyle = ink
+  c.textAlign = 'center'
+  // Capitals and figures of this typeface are .7 em high.
+  c.font = '400 ' + metrics.height / .7 + 'px "DM Serif Display", serif'
+  c.fillText(['A', 2, 3, 4, 5, 6, 7, 8, 9, 10, 'J', 'Q', 'K'][value - 1], metrics.x, metrics.y + metrics.height / 2)
+  pip(c, type, metrics.suitX, metrics.suitY, metrics.size, ink)
+}
+
+export function cardFace(card, deck, small) {
   const c = surface(100, 140, small ? 2 : 3)
-  box(c, .35, .35, 99.3, 139.3, 6.3, '#fff', '#e3e1d9', .7)
-  indices(c, card, small, true)
+  const { paper, edge, black, red: scarlet } = looks[deck]
+  const draw = deck === 'large' ? largeFace : classicFace
+  box(c, .35, .35, 99.3, 139.3, 6.3, paper)
+  draw(c, card, cardMetrics(deck, small), red(card) ? scarlet : black)
+  box(c, .35, .35, 99.3, 139.3, 6.3, null, edge, .7)
   return c.canvas
 }
 

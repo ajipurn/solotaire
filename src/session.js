@@ -1,3 +1,4 @@
+import { decks } from './card-metrics.js'
 import { deal, play } from './game.js'
 
 const STORAGE = 'solitaire.klondike.v1'
@@ -48,6 +49,7 @@ export function restore(settings) {
       }
       game.elapsed = Number.isFinite(data.elapsed) ? Math.max(0, data.elapsed) : 0
       if (['blue', 'wine', 'violet'].includes(data.settings?.theme)) settings.theme = data.settings.theme
+      if (Object.hasOwn(decks, data.settings?.deck)) settings.deck = data.settings.deck
       for (const key of ['animation', 'sound']) {
         if (typeof data.settings?.[key] === 'boolean') settings[key] = data.settings[key]
       }

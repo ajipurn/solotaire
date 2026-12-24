@@ -1,11 +1,14 @@
 import { FOUNDATION, STOCK, WASTE } from './game.js'
-import { minimumStep } from './card-metrics.js'
+import { cardMetrics, minimumStep } from './card-metrics.js'
 
 const minBackStep = .06
+// Edges that keep the whole corner index visible under six backs and a run from
+// King to 2. Adding the Ace trims at most the foot of a suit.
+const fullEdges = 11
 
 // Only the viewport determines the size of the deck and the anchors of all
 // thirteen piles. Dealing, dragging and building runs cannot move the slots.
-function tableGeometry(width, height) {
+function tableGeometry(width, height, deck) {
   const narrow = width < 700 && height > width * .78
   const portrait = height > width * .84
   const short = height < 340 && !narrow
@@ -15,28 +18,27 @@ function tableGeometry(width, height) {
   const gapY = short ? .18 : narrow ? .46 : portrait ? .36 : .25
   const top = short ? .12 : .18
   const bottom = short ? .16 : .25
-  // Budget for two full cards, six backs and all twelve exposed edges of
-  // a K-to-A run before play starts. No move can rescale the board.
+  // Budget for two full cards and that longest column before play starts.
+  // No move can rescale the board.
   const fixed = top + 2.8 + gapY + bottom + 6 * minBackStep
-  const fit = small => Math.min(available, height / (fixed + 12 * minimumStep(small)))
+  const fit = small => Math.min(available, height / (fixed + fullEdges * minimumStep(deck, small)))
   const regularSize = fit(false)
   const small = regularSize < 73
   const size = small ? fit(true) : regularSize
   const stride = (1 + gap) * size
   const left = (width - 6 * stride) / 2
   const backStep = short ? .18 : narrow ? .28 : .215
-  const free = Math.max(0, height - (fixed + 12 * minimumStep(small)) * size)
+  const free = Math.max(0, height - (fixed + fullEdges * minimumStep(deck, small)) * size)
   const inset = top * size + Math.min(free * .4, (portrait ? 1.55 : .35) * size)
   const upperY = inset + .7 * size
   const lowerY = upperY + (1.4 + gapY) * size
   const room = (height - lowerY) / size - .7 - bottom
-  return { size, stride, left, upperY, lowerY, backStep, room, narrow, small }
+  return { size, stride, left, upperY, lowerY, backStep, room, small }
 }
 
-export function layout(state, width, height) {
-  const { size, stride, left, upperY, lowerY, backStep, room, narrow, small } = tableGeometry(width, height)
-  const normalStep = small ? (narrow ? .42 : .37) : .30
-  const fanStep = small ? .34 : .26
+export function layout(state, width, height, deck = 'classic') {
+  const { size, stride, left, upperY, lowerY, backStep, room, small } = tableGeometry(width, height, deck)
+  const { step: normalStep, fan: fanStep } = cardMetrics(deck, small)
   const slots = []
   const cards = []
   const slotsX = [0, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 0, 1]
@@ -60,7 +62,6 @@ export function layout(state, width, height) {
         : stock ? Math.min(3, depth) * .019 : 0
       cards[id] = {
         id, pile, index, down: stock || index < down,
-        above: tableau && index >= down ? ids[index + 1] : undefined,
         x: x + fan * size * fanStep,
         y: y + offset * size,
         order: (tableau ? 70 : 0) + index,

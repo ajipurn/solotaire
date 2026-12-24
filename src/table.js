@@ -2,7 +2,7 @@ import {
   CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry,
   Scene, SRGBColorSpace, WebGLRenderer,
 } from 'three'
-import { cardBack, cardFace, cardStrip, effect, slot } from './art.js'
+import { cardBack, cardFace, effect, slot } from './art.js'
 import { atRest, heldPose, inFlight, transitions } from './motion.js'
 import { Effects } from './effects.js'
 import { layout } from './layout.js'
@@ -106,7 +106,7 @@ export class Table {
   update(state, reason) {
     const now = performance.now()
     const prev = this.board
-    this.board = layout(state, this.canvas.clientWidth, this.canvas.clientHeight)
+    this.board = layout(state, this.canvas.clientWidth, this.canvas.clientHeight, this.settings.deck)
     this.state = state
     this.highlights = []
     const { slots, size } = this.board
@@ -164,18 +164,15 @@ export class Table {
 
   render(now) {
     const { cards, slots, size } = this.board
-    const theme = this.settings.theme
+    const { deck, theme } = this.settings
     const back = this.material('back-' + theme, () => cardBack(theme))
     const shadow = this.material('shadow', () => effect('shadow'))
     const glow = this.material('glow', () => effect('glow'))
-    // A face can depend on a card later in the draw list, even on its landing frame.
-    this.motion.forEach((move, id) => {
-      if (move && now >= move.start + move.duration) this.motion[id] = null
-    })
     for (const card of cards) {
       const { id } = card
       const { face, shade } = this.pieces[id]
-      const motion = this.motion[id]
+      let motion = this.motion[id]
+      if (motion && now >= motion.start + motion.duration) motion = this.motion[id] = null
       if (!motion && !card.visible) {
         this.poses[id] = null
         face.visible = shade.visible = false
@@ -204,14 +201,8 @@ export class Table {
       }
       const w = size * (1 + lift * .052)
       face.visible = true
-      const above = card.above
-      const stacked = above !== undefined &&
-        (held || !this.drag?.ids.includes(above)) &&
-        (motion?.travel || !this.motion[above]?.travel)
       const { small } = slots[card.pile].face
-      face.material = down ? back : stacked
-        ? this.material('strip-' + id + '-' + small, () => cardStrip(id, small))
-        : this.material(id + '-' + small, () => cardFace(id, small))
+      face.material = down ? back : this.material([deck, id, small].join('-'), () => cardFace(id, deck, small))
       face.position.set(x, -y, order + lift * 30)
       face.rotation.set(0, flip, tilt)
       face.scale.set(w, w * 1.4, 1)

@@ -94,7 +94,7 @@ button.circle {
   border-color: #e8ffef38;
 }
 @media (hover: hover) {
-  button:not(:disabled, .gold, [data-theme]):hover { border-color: #e7ffe575; background: #ffffff18 }
+  button:not(:disabled, .gold, [data-theme], [data-deck]):hover { border-color: #e7ffe575; background: #ffffff18 }
   button.gold:hover { filter: brightness(1.07) }
 }
 
@@ -186,8 +186,11 @@ input::before { content: ''; display: block; background: var(--muted); width: 20
 input:checked::before { transform: translateX(18px); background: #114032 }
 fieldset { padding: 0; margin-top: 18px; border: 0 }
 #preferences .options { justify-content: start; gap: 18px; margin-bottom: 0 }
-.options button[data-theme] { flex: 0 1 62px; height: auto; aspect-ratio: 5/7; border: 0; background-size: 100% 100%; border-radius: 5px }
-button[data-theme][aria-pressed="true"] { outline: 2px solid var(--gold); outline-offset: 4px }
+.options :is([data-theme], [data-deck]) { flex: 0 1 62px; height: auto; aspect-ratio: 5/7; border: 0; background-size: 100% 100%; border-radius: 5px }
+#preferences .options:has([data-deck]) { padding-bottom: 28px }
+.options [data-deck] { position: relative }
+[data-deck]::after { content: attr(aria-label); position: absolute; top: calc(100% + 10px); font-size: 14px }
+:is([data-theme], [data-deck])[aria-pressed="true"] { outline: 2px solid var(--gold); outline-offset: 4px }
 .shortcuts { margin-top: 22px; font-size: 13px; color: var(--muted); line-height: 2 }
 kbd { border-radius: 4px; background: #fff2; padding: 3px 5px; color: #fff; font: inherit }
 #victory { text-align: center }

@@ -4,7 +4,7 @@ import { deal, hint, legal, movable, play, rank, red, suit, won, FOUNDATION, STO
 import { finishPlan } from '../src/solve.js'
 import { session, apply, undo } from '../src/session.js'
 import { layout, pick, dropTarget } from '../src/layout.js'
-import { cardIndex } from '../src/card-metrics.js'
+import { cardMetrics, decks } from '../src/card-metrics.js'
 import { pipSpots, rankPaths, suitPaths } from '../src/pips.js'
 import { atRest, inFlight, transitions } from '../src/motion.js'
 
@@ -203,23 +203,28 @@ test('each column fits its own stack and keeps its visible ranks selectable', ()
   }
 })
 
-test('even the tightest stack leaves room for the full rank and suit above the next card', () => {
-  for (const [w, h] of [[1440, 711], [1024, 607], [390, 574], [320, 358], [844, 288], [568, 218]]) {
-    const state = deal(42)
-    const start = layout(state, w, h)
-    const { small } = start.slots[6].face
-    const index = cardIndex(small)
-    const inkBottom = (index.y + Math.max(index.height, index.size) / 2) / 100
-    for (let count = 2; count <= 13; count++) {
-      state.piles[6].push(state.piles[STOCK].pop())
-      const { slots, cards, size } = layout(state, w, h)
-      assert.equal(slots[6].face.small, small)
-      assert.equal(size, start.size)
-      const run = state.piles[6].slice(6).map(id => cards[id])
-      for (let i = 1; i < run.length; i++) {
-        assert.ok(run[i].y - run[i - 1].y >= (inkBottom + .019) * size)
+test('stacked cards keep the whole rank and suit in sight in both decks', () => {
+  for (const deck of Object.keys(decks)) {
+    for (const [w, h] of [[1440, 711], [1024, 607], [390, 574], [320, 358], [844, 288], [568, 218]]) {
+      const state = deal(42)
+      const start = layout(state, w, h, deck)
+      const { small } = start.slots[6].face
+      const { y, height, suitY, size: suitSize, step } = cardMetrics(deck, small)
+      const inkBottom = Math.max(y + height / 2, suitY + suitSize * .55) / 100
+      assert.ok(step > inkBottom)
+      for (let count = 2; count <= 13; count++) {
+        state.piles[6].push(state.piles[STOCK].pop())
+        const { slots, cards, size } = layout(state, w, h, deck)
+        assert.equal(slots[6].face.small, small)
+        assert.equal(size, start.size)
+        const run = state.piles[6].slice(6).map(id => cards[id])
+        for (let i = 1; i < run.length; i++) {
+          const edge = (run[i].y - run[i - 1].y) / size
+          // Only a full run to the Ace may trim the very foot of the index.
+          assert.ok(edge >= inkBottom * (count === 13 ? .92 : 1), [deck, w, h, count, edge].join(' '))
+        }
+        assert.ok(run.at(-1).y + .7 * size <= h - .15 * size)
       }
-      assert.ok(run.at(-1).y + .7 * size <= h - .15 * size)
     }
   }
 })
@@ -232,17 +237,21 @@ test('full runs above hidden cards and three-card draws fit on the board', () =>
   state.piles[6] = ids.splice(0, 19)
   state.piles[WASTE] = ids.splice(0, 3)
   state.piles[STOCK] = ids
-  for (const [w, h] of [[1366, 576], [844, 288], [320, 358], [390, 574]]) {
-    const { cards, slots, size } = layout(state, w, h)
-    const last = cards[state.piles[6].at(-1)]
-    assert.ok(last.y + .7 * size < h)
-    assert.ok(slots[STOCK].y - .7 * size > 0)
-    // The next card must leave the whole corner index visible.
-    const edge = size * (slots[WASTE].face.small ? .26 : .20)
-    const [first, second, third] = state.piles[WASTE].map(id => cards[id])
-    assert.ok(second.x - first.x > edge)
-    assert.ok(third.x - second.x > edge)
-    assert.ok(cards[state.piles[WASTE].at(-1)].x + size < slots[FOUNDATION].x)
+  for (const deck of Object.keys(decks)) {
+    for (const [w, h] of [[1366, 576], [844, 288], [320, 358], [390, 574]]) {
+      const { cards, slots, size } = layout(state, w, h, deck)
+      const last = cards[state.piles[6].at(-1)]
+      assert.ok(last.y + .7 * size < h)
+      assert.ok(slots[STOCK].y - .7 * size > 0)
+      // The next card must leave the whole rank visible. The widest, a 10 in the
+      // large deck, reaches .6 of its height to either side.
+      const { x, height } = cardMetrics(deck, slots[WASTE].face.small)
+      const edge = size * (x + height * .6) / 100
+      const [first, second, third] = state.piles[WASTE].map(id => cards[id])
+      assert.ok(second.x - first.x > edge)
+      assert.ok(third.x - second.x > edge)
+      assert.ok(cards[state.piles[WASTE].at(-1)].x + size < slots[FOUNDATION].x)
+    }
   }
 })
 
@@ -325,7 +334,7 @@ test('ranks share one height and number cards carry the right count of pips', ()
   assert.equal(rankPaths.length, 13)
   pipSpots.forEach((spots, i) => assert.equal(new Set(spots.map(String)).size, i + 1))
   for (const small of [false, true]) {
-    const { pip, column, row, x, size } = cardIndex(small)
+    const { pip, column, row, x, size } = cardMetrics('classic', small)
     // The corner index and the outer pips never touch.
     assert.ok(50 - column - pip * .455 > x + size * .455 + 2)
     for (const spots of pipSpots) {

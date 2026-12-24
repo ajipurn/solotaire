@@ -1,5 +1,5 @@
 import './pwa.js'
-import { cardBack, deckReady } from './art.js'
+import { cardBack, cardFace, deckReady } from './art.js'
 import { felt, sound } from './ambience.js'
 import { planFinish, celebrate } from './autoplay.js'
 import { controls } from './controls.js'
@@ -10,7 +10,7 @@ import { Table } from './table.js'
 
 const $ = id => document.getElementById(id)
 const modal = $('modal')
-const settings = { theme: 'blue', sound: true, animation: !matchMedia('(prefers-reduced-motion: reduce)').matches }
+const settings = { deck: 'classic', theme: 'blue', sound: true, animation: !matchMedia('(prefers-reduced-motion: reduce)').matches }
 let game = restore(settings)
 let draw = game.current.draw
 let started = null
@@ -137,6 +137,9 @@ function syncOptions() {
   for (const el of document.querySelectorAll('[data-theme]')) {
     el.setAttribute('aria-pressed', el.dataset.theme === settings.theme)
   }
+  for (const el of document.querySelectorAll('[data-deck]')) {
+    el.setAttribute('aria-pressed', el.dataset.deck === settings.deck)
+  }
   $('sound').checked = settings.sound
   $('animation').checked = settings.animation
   $('audio').title = settings.sound ? 'Matikan suara' : 'Nyalakan suara'
@@ -187,6 +190,16 @@ for (const el of document.querySelectorAll('[data-theme]')) {
     settings.theme = el.dataset.theme
     syncOptions()
     table.invalidate()
+    save(game, settings)
+  }
+}
+for (const el of document.querySelectorAll('[data-deck]')) {
+  const sevenOfHearts = 19
+  el.style.backgroundImage = 'url(' + cardFace(sevenOfHearts, el.dataset.deck, false).toDataURL() + ')'
+  el.onclick = () => {
+    settings.deck = el.dataset.deck
+    syncOptions()
+    table.update(game.current, 'instant')
     save(game, settings)
   }
 }
