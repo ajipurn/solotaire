@@ -4,7 +4,7 @@ import { deal, play } from './game.js'
 const STORAGE = 'solitaire.klondike.v1'
 
 export function session(seed, draw) {
-  return { current: deal(seed, draw), history: [], actions: [], elapsed: 0, autoStart: null }
+  return { current: deal(seed, draw), history: [], actions: [], elapsed: 0, autoStart: null, logged: false }
 }
 
 export function apply(game, action) {
@@ -28,9 +28,9 @@ export function undo(game) {
 
 export function save(game, settings) {
   const { seed, draw } = game.current
-  const { elapsed, actions, autoStart } = game
+  const { elapsed, actions, autoStart, logged } = game
   try {
-    localStorage.setItem(STORAGE, JSON.stringify({ seed, draw, actions, elapsed, autoStart, settings }))
+    localStorage.setItem(STORAGE, JSON.stringify({ seed, draw, actions, elapsed, autoStart, logged, settings }))
   } catch {
     // The session remains playable even when private browsing restricts storage.
   }
@@ -47,6 +47,7 @@ export function restore(settings) {
       if (Number.isInteger(data.autoStart) && data.autoStart > 0 && data.autoStart <= game.history.length) {
         game.autoStart = data.autoStart
       }
+      game.logged = data.logged === true
       game.elapsed = Number.isFinite(data.elapsed) ? Math.max(0, data.elapsed) : 0
       if (['blue', 'wine', 'violet'].includes(data.settings?.theme)) settings.theme = data.settings.theme
       if (Object.hasOwn(decks, data.settings?.deck)) settings.deck = data.settings.deck

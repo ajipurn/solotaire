@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deal, hint, legal, movable, play, rank, red, suit, won, FOUNDATION, STOCK, WASTE } from '../src/game.js'
 import { finishPlan } from '../src/solve.js'
-import { session, apply, undo } from '../src/session.js'
+import { session, apply, restore, save, undo } from '../src/session.js'
+import { bestTime, logWin, wins } from '../src/records.js'
 import { layout, pick, dropTarget } from '../src/layout.js'
 import { cardMetrics, decks, suitHalfHeight } from '../src/card-metrics.js'
 import { pipSpots, rankPaths, suitPaths } from '../src/pips.js'
@@ -264,7 +265,7 @@ test('full runs above hidden cards and three-card draws fit on the board', () =>
   state.piles[WASTE] = ids.splice(0, 3)
   state.piles[STOCK] = ids
   for (const deck of Object.keys(decks)) {
-    for (const [w, h] of [[1366, 576], [844, 288], [320, 358], [390, 574]]) {
+    for (const [w, h] of [[1366, 576], [844, 288], [320, 358], [390, 574], [390, 722]]) {
       const { cards, slots, size } = layout(state, w, h, deck)
       const last = cards[state.piles[6].at(-1)]
       assert.ok(last.y + .7 * size < h)
@@ -275,8 +276,33 @@ test('full runs above hidden cards and three-card draws fit on the board', () =>
       const [first, second, third] = state.piles[WASTE].map(id => cards[id])
       assert.ok(second.x - first.x > edge)
       assert.ok(third.x - second.x > edge)
-      assert.ok(cards[state.piles[WASTE].at(-1)].x + size < slots[FOUNDATION].x)
+      assert.equal(third.x, slots[WASTE].x)
+      assert.ok(first.x - size > slots[STOCK - 1].x)
     }
+  }
+})
+
+test('the stock sits at the top right, with the drawn card beside it', () => {
+  const state = play(deal(185843), { from: STOCK })
+  for (const [w, h] of [[1440, 675], [820, 928], [390, 722], [844, 288]]) {
+    const { slots } = layout(state, w, h)
+    const upper = slots.slice(FOUNDATION).sort((a, b) => a.x - b.x).map(slot => slot.pile)
+    assert.deepEqual(upper, [7, 8, 9, 10, WASTE, STOCK])
+    assert.equal(slots[STOCK].x, slots[6].x)
+  }
+})
+
+test('tall phones spread open cards and still fit the longest column without tightening it', () => {
+  const state = deal(185843)
+  const ids = Array.from({ length: 52 }, (_, i) => i)
+  state.piles = Array.from({ length: 13 }, () => [])
+  state.piles[6] = ids.splice(0, 19)
+  state.piles[STOCK] = ids
+  state.hidden = [0, 0, 0, 0, 0, 0, 6]
+  for (const deck of Object.keys(decks)) {
+    const { slots } = layout(state, 390, 722, deck, 3)
+    assert.ok(slots[0].face.step > cardMetrics(deck, true).step * 1.15)
+    assert.ok(slots[0].face.step - slots[6].face.step < .02)
   }
 })
 
@@ -340,6 +366,32 @@ test('growing a full run leaves all six other columns and their animations untou
         assert.equal(pick(board, { x: current.x, y: centerY }).id, current.id)
       }
     }
+  }
+})
+
+test('a win is logged once and each draw mode keeps its own best time', () => {
+  const store = new Map()
+  globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) }
+  try {
+    assert.deepEqual(wins(), [])
+    assert.equal(bestTime([], 1), null)
+    const finish = (draw, elapsed) => Object.assign(session(42, draw), { elapsed })
+    const slow = finish(1, 300000)
+    logWin(slow)
+    // The flag survives a reload, so finishing the same game again adds nothing.
+    save(slow, {})
+    const reloaded = restore({})
+    reloaded.elapsed = 1000
+    logWin(reloaded)
+    logWin(finish(1, 200000.7))
+    logWin(finish(3, 90000))
+    assert.deepEqual(wins().map(win => [win.draw, win.time]), [[1, 300000], [1, 200000], [3, 90000]])
+    assert.equal(bestTime(wins(), 1), 200000)
+    assert.equal(bestTime(wins(), 3), 90000)
+    for (const key of store.keys()) store.set(key, '{broken')
+    assert.deepEqual(wins(), [])
+  } finally {
+    delete globalThis.localStorage
   }
 })
 

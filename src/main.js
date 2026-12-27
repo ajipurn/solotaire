@@ -5,6 +5,7 @@ import { planFinish, celebrate } from './autoplay.js'
 import { controls } from './controls.js'
 import { FOUNDATION, STOCK, hint, nameOf, won } from './game.js'
 import { icon, initIcons } from './icons.js'
+import { bestTime, logWin, wins } from './records.js'
 import { apply, restore, save, session, undo } from './session.js'
 import { Table } from './table.js'
 
@@ -36,6 +37,11 @@ function formatTime(ms) {
   return String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0')
 }
 
+// A line may break between the parts, never between a number and its unit.
+function summary(parts) {
+  return parts.map(part => part.replace(' ', '\u00a0')).join(' · ')
+}
+
 function tick() {
   const now = performance.now()
   if (started !== null) game.elapsed += now - started
@@ -62,6 +68,7 @@ function refresh(reason) {
   $('hint').disabled = finishing || won(state)
   $('new').hidden = finishing
   $('finish').hidden = !finishing
+  if (won(state)) logWin(game)
   if (!finishing) {
     save(game, settings)
     solver?.terminate()
@@ -74,7 +81,10 @@ function refresh(reason) {
   }
   if (won(state)) {
     const parts = [state.score + ' poin', state.moves + ' langkah', formatTime(game.elapsed)]
-    $('result').textContent = parts.map(part => part.replace(' ', '\u00a0')).join(' · ')
+    $('result').textContent = summary(parts)
+    const best = bestTime(wins(), state.draw)
+    $('record').textContent = best === null || Math.floor(game.elapsed) <= best
+      ? 'Waktu terbaik baru!' : 'Waktu terbaikmu ' + formatTime(best)
     const fireworks = settings.animation && reason === 'auto'
     if (fireworks) {
       table.effects.fireworks()
@@ -118,7 +128,7 @@ function showHint() {
     text = 'Petunjuk tidak menemukan langkah berguna lagi. Coba urungkan atau mulai game baru.'
   } else if (choice.from === STOCK) {
     table.highlight(STOCK)
-    text = game.current.piles[STOCK].length ? 'Buka kartu dari tumpukan kiri atas.' : 'Balik tumpukan untuk mengambil kartu lagi.'
+    text = game.current.piles[STOCK].length ? 'Buka kartu dari tumpukan kanan atas.' : 'Balik tumpukan untuk mengambil kartu lagi.'
   } else {
     const { from, index, to } = choice
     const id = game.current.piles[from][index]
@@ -146,6 +156,30 @@ function syncOptions() {
   $('audio').title = settings.sound ? 'Matikan suara' : 'Nyalakan suara'
   $('audio').setAttribute('aria-label', $('audio').title)
   $('audio').querySelector('i').innerHTML = icon(settings.sound ? 'audio' : 'muted')
+}
+
+const dates = new Intl.DateTimeFormat('id', { dateStyle: 'medium', timeStyle: 'short' })
+
+function listWins() {
+  const list = wins()
+  for (const el of document.querySelectorAll('[data-best]')) {
+    const best = bestTime(list, Number(el.dataset.best))
+    el.textContent = best === null ? '–' : formatTime(best)
+  }
+  $('no-wins').hidden = list.length > 0
+  $('wins-title').hidden = $('wins').hidden = !list.length
+  $('wins').replaceChildren(...list.slice(-50).reverse().map(({ draw, moves, score, time, date }) => {
+    const item = document.createElement('li')
+    const day = document.createElement('span')
+    const result = document.createElement('small')
+    const clock = document.createElement('strong')
+    day.textContent = dates.format(date)
+    result.textContent = summary([draw + ' kartu', moves + ' langkah', score + ' poin'])
+    clock.textContent = formatTime(time)
+    clock.classList.toggle('record', time === bestTime(list, draw))
+    item.append(day, clock, result)
+    return item
+  }))
 }
 
 // Paint the choices when the settings first open instead of delaying the first deal.
@@ -227,6 +261,10 @@ $('restart').onclick = () => start(game.current.seed)
 $('undo').onclick = takeBack
 $('hint').onclick = showHint
 $('help').onclick = () => openPanel('rules', 'Cara bermain')
+$('history').onclick = () => {
+  listWins()
+  openPanel('records', 'Riwayat')
+}
 $('settings').addEventListener('click', paintChoices, { once: true })
 $('settings').onclick = () => openPanel('preferences', 'Pengaturan')
 $('close').onclick = () => modal.close()

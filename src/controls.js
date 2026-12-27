@@ -1,5 +1,5 @@
 import { FOUNDATION, STOCK, WASTE, destinations, legal, movable, nameOf } from './game.js'
-import { pick, dropTarget } from './layout.js'
+import { columnOf, pick, dropTarget } from './layout.js'
 
 export function controls(table, { busy, move, undo, hint, clearHint, onCancel, say }) {
   const { canvas } = table
@@ -137,7 +137,7 @@ export function controls(table, { busy, move, undo, hint, clearHint, onCancel, s
     if (document.activeElement !== canvas) canvas.focus({ preventScroll: true })
     if (!focus) focusCard(STOCK)
     const { pile, index } = focus
-    const upper = [STOCK, WASTE, 7, 8, 9, 10]
+    const upper = [7, 8, 9, 10, WASTE, STOCK]
     const row = pile < FOUNDATION ? [0, 1, 2, 3, 4, 5, 6] : upper
     if (key === 'enter') {
       focusCard(pile, index)
@@ -148,10 +148,10 @@ export function controls(table, { busy, move, undo, hint, clearHint, onCancel, s
       focusCard(row[(row.indexOf(pile) + direction + row.length) % row.length])
     } else if (key === 'arrowup') {
       if (index > table.state.hidden[pile]) focusCard(pile, index - 1)
-      else if (pile < FOUNDATION) focusCard(upper[pile < 2 ? pile : Math.max(1, pile - 1)])
+      else if (pile < FOUNDATION) focusCard(upper.find(above => columnOf[above] >= pile))
       else focusCard(pile)
     } else if (pile >= FOUNDATION) {
-      focusCard(pile === STOCK ? 0 : pile === WASTE ? 1 : pile - 4)
+      focusCard(columnOf[pile])
     } else focusCard(pile, index + 1)
   })
 }

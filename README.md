@@ -24,7 +24,7 @@ Buka alamat lokal yang ditampilkan Vite. Di **Pengaturan**, tunggu tulisan **Sia
 
 Untuk mengakses dari HP lain, sajikan isi folder `dist/` melalui HTTPS. Aplikasi dapat dipasang di root domain atau subfolder dengan URL berakhiran `/`. Gunakan `Cache-Control: no-cache` untuk `sw.js` agar pembaruan terdeteksi. Service worker aktif pada build produksi. Versi pengembangan menggunakan pemuatan ulang langsung dari Vite.
 
-Pembaruan yang siap dipasang ditandai titik di tombol pengaturan. Pilih **Perbarui dan muat ulang** untuk menggunakannya. Progres dan preferensi tersimpan di penyimpanan lokal browser untuk alamat aplikasi tersebut. Menghapus data situs juga menghapus progres.
+Pembaruan yang siap dipasang ditandai titik di tombol pengaturan. Pilih **Perbarui dan muat ulang** untuk menggunakannya. Progres dan preferensi tersimpan di penyimpanan lokal browser untuk alamat aplikasi tersebut. Menghapus data situs juga menghapus progres dan riwayat.
 
 ## Deploy otomatis
 
@@ -35,10 +35,11 @@ Workflow membutuhkan dua secret di repositori GitHub: `CLOUDFLARE_API_TOKEN` den
 ## Cara bermain
 
 - Ketuk kartu untuk memindahkannya otomatis. Seret kartu atau deret untuk menentukan tujuan sendiri.
-- Ketuk tumpukan kiri atas untuk menarik kartu. Ketuk lagi saat kosong untuk membalik tumpukan buangan.
+- Ketuk tumpukan kanan atas untuk menarik kartu. Ketuk lagi saat kosong untuk membalik tumpukan buangan.
 - Buka **Pengaturan** untuk memilih tema kartu, Klasik atau Besar, dan warna belakang kartu.
 - Buka **Game Baru** untuk memilih mode satu atau tiga kartu, mengacak, atau mengulang susunan yang sama.
 - Pilih **Petunjuk** untuk melihat langkah berikutnya. Jika tidak ditemukan langkah berguna di meja maupun tumpukan, petunjuk akan mengatakannya.
+- Buka **Riwayat** untuk melihat waktu terbaik tiap mode dan daftar kemenangan terakhir.
 - Setelah ketujuh kolom terbuka, game mencari urutan langkah yang sah hingga menang, termasuk sisa kartu di tumpukan. Jika pencarian tidak menemukan solusi, kendali tetap di tangan pemain.
 - Pilih **Lewati animasi** untuk langsung melihat hasil. **Urungkan** setelah menang mengembalikan langkah terakhir sebelum penyelesaian otomatis.
 

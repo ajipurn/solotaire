@@ -221,6 +221,20 @@ legend { padding: 0 }
 kbd { border-radius: 4px; background: #fff2; padding: 3px 5px; color: #fff; font: inherit }
 #victory, dialog:has(#victory:not([hidden])) h2 { text-align: center }
 #victory strong { display: block; margin: 14px 0; font-size: 18px; text-wrap: balance }
+#record { color: var(--gold); font-weight: 650 }
+.best { display: flex; gap: 12px; margin: 10px 0 0 }
+.best div { flex: 1; padding: 12px 14px; border: 1px solid #f7ffe821; border-radius: 13px; background: #052d2b63 }
+.best dt { font-size: 13px; color: var(--muted) }
+.best dd { margin: 2px 0 0; font-size: 24px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums }
+#no-wins { margin-top: 18px }
+#wins-title { margin-top: 20px }
+#wins { list-style: none; margin: 0; padding: 0 }
+#wins li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid #f7ffe821 }
+#wins li:last-child { border: none }
+#wins span { font-size: 15px }
+#wins small { font-size: 13px; color: var(--muted) }
+#wins strong { grid-area: 1 / 2 / 3 / 3; font-size: 18px; font-variant-numeric: tabular-nums }
+#wins .record { color: var(--gold) }
 #victory i[data-icon="trophy"], #victory i[data-icon="trophy"] svg { width: 74px; height: 74px; color: var(--gold); margin: 8px auto 20px }
 
 @media (max-width: 920px) {
@@ -233,14 +247,17 @@ kbd { border-radius: 4px; background: #fff2; padding: 3px 5px; color: #fff; font
   .stats strong { font-size: 18px }
 }
 @media (max-width: 700px) and (orientation: portrait) {
-  :root { --header: clamp(124px, 18dvh, 160px); --footer: clamp(86px, 14dvh, 126px); --horizontal: 16px }
-  header { grid-template-columns: 1fr auto; grid-template-rows: 1fr 1fr; border: none; background: linear-gradient(#001b195e, transparent) }
-  h1 { font-size: clamp(27px, 7.7vw, 35px) }
-  .stats { grid-area: 2 / 1 / 3 / 3; border-top: 1px solid #eefbe833; height: 100% }
-  .stats div { min-width: 0; padding: 0; flex: 1 }
-  .stats span { font-size: 10px }
-  .stats strong { font-size: 18px }
-  .stats div + div::before { height: 26px }
+  /* One slim bar above and below leaves the rest of the screen to the cards. */
+  :root { --header: calc(var(--circle) + 12px); --footer: calc(var(--button) + 16px); --horizontal: 10px }
+  header { grid-template-columns: 1fr auto; column-gap: 10px; border: none; background: linear-gradient(#001b195e, transparent) }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .stats { justify-content: start; gap: clamp(10px, 4.4vw, 26px) }
+  .stats div { min-width: 0; padding: 0; grid-template-columns: auto; justify-content: start; row-gap: 2px }
+  .stats i, .stats div + div::before { display: none }
+  .stats span { font-size: 10px; letter-spacing: .06em }
+  .stats strong { font-size: 17px }
+  /* The settings have the same switch. */
+  #audio { display: none }
   footer {
     padding: 0 clamp(8px, 3.1vw, 18px);
     gap: clamp(6px, 1.8vw, 10px);

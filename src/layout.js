@@ -1,6 +1,10 @@
 import { FOUNDATION, STOCK, WASTE } from './game.js'
 import { cardMetrics, minimumStep } from './card-metrics.js'
 
+// The column of each pile: the seven columns, the four foundations, the stock and the
+// waste. The stock sits at the top right, the corner a right thumb reaches first.
+export const columnOf = [0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 6, 5]
+
 const minBackStep = .06
 // Edges that keep the whole corner index visible under six backs and a run from
 // King to 2. Adding the Ace trims at most the foot of a suit.
@@ -13,10 +17,10 @@ function tableGeometry(width, height, deck, { snap, floor }) {
   const narrow = width < 700 && height > width * .78
   const portrait = height > width * .84
   const short = height < 400 && !narrow
-  const gap = narrow ? .09 : portrait ? .13 : .23
-  const margin = narrow ? 8 : Math.min(48, width * (portrait ? .03 : .04))
+  const gap = narrow ? .055 : portrait ? .13 : .23
+  const margin = narrow ? 4 : Math.min(48, width * (portrait ? .03 : .04))
   const available = Math.min((width - 2 * margin) / (7 + 6 * gap), 182)
-  const gapY = short ? .18 : narrow ? .46 : portrait ? .36 : .25
+  const gapY = short ? .18 : narrow ? .3 : portrait ? .36 : .25
   const top = short ? .12 : .18
   const bottom = short ? .16 : .25
   // Budget for two full cards and that longest column before play starts.
@@ -31,7 +35,7 @@ function tableGeometry(width, height, deck, { snap, floor }) {
   const left = snap((width - 6 * stride - size) / 2) + size / 2
   const backStep = short ? .18 : narrow ? .28 : .215
   const free = Math.max(0, height - (fixed + fullEdges * minimumStep(deck, small)) * size)
-  const inset = top * size + Math.min(free * .4, (portrait ? 1.55 : .35) * size)
+  const inset = top * size + Math.min(free * .4, (portrait && !narrow ? 1.55 : .35) * size)
   const upperY = snap(inset) + tall / 2
   const lowerY = upperY + tall + snap(gapY * size)
   const room = height - lowerY - tall / 2 - bottom * size
@@ -44,15 +48,17 @@ export function layout(state, width, height, deck = 'classic', ratio = 1) {
   const { size, tall, stride, left, upperY, lowerY, backStep, room, small } =
     tableGeometry(width, height, deck, { snap, floor })
   const metrics = cardMetrics(deck, small)
-  const normalStep = snap(metrics.step * size)
+  // Tall screens spread the open cards, which makes them easier to tap, as long as six
+  // backs and a run from King to Ace still fit.
+  const spread = Math.min(1.3 * metrics.step * size, (room - 6 * backStep) / 12)
+  const normalStep = snap(Math.max(metrics.step * size, spread))
   const fanStep = snap(metrics.fan * size)
   const stockStep = Math.max(1 / ratio, snap(.019 * size))
   const slots = []
   const cards = []
-  const slotsX = [0, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6, 0, 1]
   for (const [pile, ids] of state.piles.entries()) {
     const tableau = pile < FOUNDATION
-    const x = left + slotsX[pile] * stride
+    const x = left + columnOf[pile] * stride
     const y = tableau ? lowerY : upperY
     const down = state.hidden[pile] || 0
     // Fit each column independently, tightening its backs before its exposed cards.
@@ -64,13 +70,14 @@ export function layout(state, width, height, deck = 'classic', ratio = 1) {
       const depth = ids.length - index - 1
       const stock = pile === STOCK
       const waste = pile === WASTE
-      const fan = waste && state.draw === 3 ? Math.max(0, Math.min(ids.length, 3) - 1 - depth) : 0
+      // Older cards fan out to the left, so the playable one stays beside the stock.
+      const fan = waste && state.draw === 3 ? Math.min(depth, 2) : 0
       const offset = tableau
         ? Math.min(index, down) * covered + Math.max(0, index - down) * step
         : stock ? Math.min(3, depth) * stockStep : 0
       cards[id] = {
         id, pile, index, down: stock || index < down,
-        x: x + fan * fanStep,
+        x: x - fan * fanStep,
         y: y + offset,
         order: (tableau ? 70 : 0) + index,
         visible: tableau || depth < (stock ? 4 : waste ? 3 : 2),

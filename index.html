@@ -27,6 +27,7 @@
       </section>
       <nav aria-label="Menu">
         <button class="circle" id="audio" aria-label="Matikan suara" title="Matikan suara"><i data-icon="audio"></i></button>
+        <button class="circle" id="history" aria-label="Riwayat dan waktu terbaik" title="Riwayat dan waktu terbaik"><i data-icon="history"></i></button>
         <button class="circle" id="help" aria-label="Cara bermain" title="Cara bermain"><i data-icon="help"></i></button>
         <button class="circle" id="settings" aria-label="Pengaturan" title="Pengaturan"><i data-icon="gear"></i></button>
       </nav>
@@ -80,18 +81,29 @@
       </section>
       <section id="rules" hidden>
         <h3>Tujuan</h3>
-        <p>Isi empat tempat di kanan atas sesuai lambang, dari As hingga Raja (A–K).</p>
+        <p>Isi empat tempat di kiri atas sesuai lambang, dari As hingga Raja (A–K).</p>
         <h3>Menyusun kartu</h3>
         <p>Di tujuh kolom bawah, susun kartu dari besar ke kecil dengan warna berselang-seling. Contohnya, taruh 6 merah di atas 7 hitam. Hanya Raja yang bisa mengisi kolom kosong.</p>
         <h3>Memindahkan kartu</h3>
-        <p>Klik kartu untuk memindahkannya otomatis, atau seret kartu dan deret di bawahnya ke tempat pilihanmu. Klik tumpukan kiri atas untuk membuka kartu atau mendaur ulang tumpukan.</p>
+        <p>Ketuk kartu untuk memindahkannya otomatis, atau seret kartu dan deret di bawahnya ke tempat pilihanmu. Ketuk tumpukan kanan atas untuk membuka kartu atau mendaur ulang tumpukan.</p>
         <p class="shortcuts"><kbd>Spasi</kbd> Ambil kartu &nbsp; <kbd>H</kbd> Petunjuk &nbsp; <kbd>Z</kbd> Urungkan</p>
         <p>Setelah semua kartu di tujuh kolom terbuka, game akan menyelesaikan susunan secara otomatis jika ada urutan langkah yang tersedia.</p>
+      </section>
+      <section id="records" hidden>
+        <h3>Waktu terbaik</h3>
+        <dl class="best">
+          <div><dt>1 kartu</dt><dd data-best="1"></dd></div>
+          <div><dt>3 kartu</dt><dd data-best="3"></dd></div>
+        </dl>
+        <p id="no-wins">Belum ada kemenangan. Selesaikan satu permainan untuk mencatat waktu pertamamu.</p>
+        <h3 id="wins-title">Kemenangan terakhir</h3>
+        <ol id="wins" aria-labelledby="wins-title"></ol>
       </section>
       <section id="victory" hidden>
         <i data-icon="trophy"></i>
         <p>Semua kartu berhasil disusun.</p>
         <strong id="result"></strong>
+        <p id="record"></p>
         <button class="gold" id="again"><i data-icon="new"></i>Main lagi</button>
       </section>
     </dialog>

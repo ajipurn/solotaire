@@ -11,6 +11,7 @@ const icons = {
   new: '<rect x="9" y="6" width="11.5" height="15" rx="2.2"/><path d="M6 17.8a2 2 0 0 1-1.8-1.7L2.6 5.7a2 2 0 0 1 1.7-2.3l7.9-1.2a2 2 0 0 1 2.1 1M12.4 13.5H17m-2.3-2.3v4.6"/>',
   close: '<path d="M6 6l12 12M6 18 18 6"/>',
   restart: '<path d="M3.5 5v5h5m-5 0a8.5 8.5 0 1 1 .6 6"/>',
+  history: '<path d="M3.5 5v5h5m-5 0a8.5 8.5 0 1 1 .6 6M12 7.5V12l3 2"/>',
   sparkles: '<path d="M10 3q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Zm9-1v6m-3-3h6m-3 12v4m-2-2h4"/>'
 }
 
